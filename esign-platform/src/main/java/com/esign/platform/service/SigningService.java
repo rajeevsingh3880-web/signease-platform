@@ -194,7 +194,12 @@ public class SigningService {
                 .orElseThrow(() -> new IllegalArgumentException("Signer invite not found with ID: " + inviteId));
 
         Document doc = invite.getSigningRequest().getDocument();
-        if (user != null && !user.getRole().name().equals("ADMIN") && !doc.getUploadedBy().getId().equals(user.getId())) {
+        boolean isAdmin = user != null && (
+            "ADMIN".equalsIgnoreCase(user.getRole().name()) ||
+            "MASTER_ADMIN".equalsIgnoreCase(user.getRole().name()) ||
+            "COMPANY_ADMIN".equalsIgnoreCase(user.getRole().name())
+        );
+        if (user != null && !isAdmin && !doc.getUploadedBy().getId().equals(user.getId())) {
             throw new IllegalStateException("You are not authorized to resend invites for this document");
         }
 
@@ -698,7 +703,12 @@ public class SigningService {
                 .orElseThrow(() -> new IllegalArgumentException("Signer invite not found with ID: " + inviteId));
 
         Document doc = invite.getSigningRequest().getDocument();
-        if (user != null && !user.getRole().name().equals("ADMIN") && !doc.getUploadedBy().getId().equals(user.getId())) {
+        boolean isAdmin = user != null && (
+            "ADMIN".equalsIgnoreCase(user.getRole().name()) ||
+            "MASTER_ADMIN".equalsIgnoreCase(user.getRole().name()) ||
+            "COMPANY_ADMIN".equalsIgnoreCase(user.getRole().name())
+        );
+        if (user != null && !isAdmin && !doc.getUploadedBy().getId().equals(user.getId())) {
             throw new IllegalStateException("You are not authorized to resend invites for this document");
         }
 

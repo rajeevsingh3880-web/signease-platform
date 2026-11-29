@@ -153,7 +153,12 @@ public class DocumentService {
     @Transactional
     public void cancelDocument(UUID id, User user, String ipAddress, String userAgent) {
         Document doc = getDocumentById(id);
-        if (!doc.getUploadedBy().getId().equals(user.getId()) && user.getRole() != User.Role.ADMIN) {
+        boolean isAdmin = user != null && (
+            user.getRole() == User.Role.ADMIN ||
+            user.getRole() == User.Role.MASTER_ADMIN ||
+            user.getRole() == User.Role.COMPANY_ADMIN
+        );
+        if (!doc.getUploadedBy().getId().equals(user.getId()) && !isAdmin) {
             throw new IllegalArgumentException("You are not authorized to cancel this document");
         }
 
