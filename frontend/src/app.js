@@ -1,5 +1,6 @@
 import { api } from './api.js';
 import { t, getLang, setLang, supportedLanguages } from './i18n.js';
+import { renderDocumentEditor } from './editor.js';
 
 // Auto-initialize demo active session if none exists so user has full access
 if (!api.getToken() || !api.getUser()) {
@@ -330,6 +331,9 @@ async function render() {
                     <a class="sidebar-nav-link ${path === 'templates' ? 'active' : ''}" href="javascript:void(0)" onclick="window.navigateFromSidebar('#/templates')">
                         <i class="fa-solid fa-layer-group me-2 text-primary"></i> ${t('templates')}
                     </a>
+                    <a class="sidebar-nav-link ${path.startsWith('editor') ? 'active' : ''}" href="javascript:void(0)" onclick="window.navigateFromSidebar('#/editor')">
+                        <i class="fa-solid fa-file-pen me-2 text-primary"></i> ${t('documentEditor') || 'Document Editor'}
+                    </a>
                     <a class="sidebar-nav-link ${path === 'reports' ? 'active' : ''}" href="javascript:void(0)" onclick="window.navigateFromSidebar('#/reports')">
                         <i class="fa-solid fa-file-csv me-2 text-primary"></i> ${t('reportGeneration')}
                     </a>
@@ -410,6 +414,11 @@ async function render() {
         renderReports(content);
     } else if (path === 'templates') {
         renderTemplates(content);
+    } else if (path === 'editor') {
+        renderDocumentEditor(content, params.get('documentId'), showToast);
+    } else if (path.startsWith('editor/')) {
+        const docId = path.replace('editor/', '');
+        renderDocumentEditor(content, docId, showToast);
     } else if (path === 'dashboard') {
         renderDashboard(content);
     } else if (path === 'documents') {
@@ -1577,6 +1586,9 @@ async function renderDashboard(container) {
                         <a href="#/reports" class="btn btn-pill btn-pill-outline shadow-sm" title="Export Reports">
                             <i class="fa-solid fa-file-csv text-success me-1"></i> ${t('reports')}
                         </a>
+                        <a href="#/editor" class="btn btn-pill btn-pill-outline shadow-sm" title="Create or Edit DOCX / PDF">
+                            <i class="fa-solid fa-file-pen text-primary me-1"></i> ${t('documentEditor') || 'Document Editor'}
+                        </a>
                         <a href="#/upload" class="btn btn-pill btn-pill-primary shadow-sm">
                             <i class="fa-solid fa-plus me-1"></i> ${t('uploadAndSign')}
                         </a>
@@ -1731,7 +1743,16 @@ async function renderDashboard(container) {
                 return;
             }
 
-            tbody.innerHTML = displayDocs.map(d => `
+            tbody.innerHTML = displayDocs.map(d => {
+                const statusBadge = d.status === 'COMPLETED'
+                    ? 'Completed & Sealed'
+                    : (d.status === 'DECLINED'
+                        ? 'Declined'
+                        : (d.status === 'SENT' || d.status === 'IN_PROGRESS' ? 'Pending Signature' : 'Draft'));
+                const statusClass = (d.status === 'SENT' || d.status === 'IN_PROGRESS') ? 'pending' : (d.status || 'draft').toLowerCase();
+                const needsMySign = d.mySigningToken && d.mySignerStatus && !['SIGNED', 'DECLINED'].includes(d.mySignerStatus);
+
+                return `
                 <tr>
                     <td>
                         <div class="d-flex align-items-center gap-3">
@@ -1741,7 +1762,7 @@ async function renderDashboard(container) {
                             <div>
                                 <div class="d-flex align-items-center gap-2">
                                     <a href="#/documents/${d.id}" class="fw-bold text-decoration-none text-main">${d.title || d.fileName || 'Untitled Document'}</a>
-                                    ${d.status === 'SENT' || d.status === 'IN_PROGRESS' ? `<span class="badge bg-danger-subtle text-danger rounded-pill small" style="font-size: 0.68rem;">Pending Signature</span>` : ''}
+                                    ${needsMySign ? `<span class="badge bg-danger-subtle text-danger rounded-pill small" style="font-size: 0.68rem;">Needs Your Action</span>` : (d.status === 'SENT' || d.status === 'IN_PROGRESS' ? `<span class="badge bg-warning-subtle text-warning rounded-pill small" style="font-size: 0.68rem;">Pending Signature</span>` : '')}
                                 </div>
                                 <div class="small text-muted mt-1" style="font-size: 0.76rem;">
                                     Ref: #SE-${(d.id || '').substring(0, 5).toUpperCase()} &bull; ${d.pages || d.pageCount || 1} pgs &bull; ${d.fileName || d.title || 'PDF'}
@@ -1750,8 +1771,8 @@ async function renderDashboard(container) {
                         </div>
                     </td>
                     <td>
-                        <span class="status-pill status-${(d.status || 'draft').toLowerCase()}">
-                            <span class="status-dot"></span> ${d.status === 'COMPLETED' ? 'Completed & Sealed' : (d.status === 'SENT' || d.status === 'IN_PROGRESS' ? 'Pending Signature' : 'Draft')}
+                        <span class="status-pill status-${statusClass}">
+                            <span class="status-dot"></span> ${statusBadge}
                         </span>
                     </td>
                     <td class="small text-muted">
@@ -1759,22 +1780,31 @@ async function renderDashboard(container) {
                     </td>
                     <td class="text-end">
                         <div class="d-inline-flex align-items-center gap-1">
-                            ${d.status !== 'COMPLETED' ? `
+                            ${needsMySign ? `
+                                <a href="#/sign/${d.mySigningToken}" class="btn btn-pill btn-pill-primary btn-sm px-3">
+                                    <i class="fa-solid fa-pen-nib me-1"></i> ${t('reviewAndSign')}
+                                </a>
+                            ` : (d.status === 'DRAFT' ? `
+                                <a href="#/editor/${d.id}" class="btn btn-pill btn-pill-outline btn-sm px-3">
+                                    <i class="fa-solid fa-file-pen me-1 text-primary"></i> ${t('editInEditor') || 'Edit'}
+                                </a>
                                 <a href="#/send?documentId=${d.id}" class="btn btn-pill btn-pill-primary btn-sm px-3">
-                                    <i class="fa-solid fa-pen-nib me-1"></i> ${t('signNow')}
+                                    <i class="fa-solid fa-paper-plane me-1"></i> ${t('signNow')}
                                 </a>
-                                <a href="#/documents/${d.id}" class="btn btn-pill btn-pill-outline btn-sm px-2" title="${t('remind')}">
-                                    <i class="fa-regular fa-bell"></i>
-                                </a>
-                            ` : `
+                            ` : (d.status === 'COMPLETED' ? `
                                 <button type="button" onclick="window.downloadDoc('${d.id}', true, 'SEALED_${(d.title || 'document').replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf')" class="btn btn-pill btn-pill-outline btn-sm px-3">
                                     <i class="fa-solid fa-download me-1"></i> ${t('download')}
                                 </button>
-                            `}
+                            ` : `
+                                <a href="#/documents/${d.id}" class="btn btn-pill btn-pill-outline btn-sm px-3">
+                                    <i class="fa-regular fa-eye me-1"></i> Inspect
+                                </a>
+                            `))}
                         </div>
                     </td>
                 </tr>
-            `).join('');
+            `;
+            }).join('');
         };
 
         // Bind Timeframe Buttons
@@ -1981,8 +2011,10 @@ async function renderDocuments(container, filterStatus = 'ALL') {
                                     let statusClass = 'status-pending';
                                     let statusLabel = 'Pending';
                                     if (d.status === 'COMPLETED') { statusClass = 'status-completed'; statusLabel = 'Completed & Sealed'; }
+                                    else if (d.status === 'DECLINED') { statusClass = 'status-declined'; statusLabel = 'Declined'; }
                                     else if (d.status === 'SENT' || d.status === 'IN_PROGRESS') { statusClass = 'status-signed'; statusLabel = 'In Execution'; }
                                     else if (d.status === 'DRAFT') { statusClass = 'status-draft'; statusLabel = 'Draft'; }
+                                    const needsMySign = d.mySigningToken && d.mySignerStatus && !['SIGNED', 'DECLINED'].includes(d.mySignerStatus);
 
                                     return `
                                         <tr>
@@ -2020,22 +2052,30 @@ async function renderDocuments(container, filterStatus = 'ALL') {
                                             </td>
                                             <td class="text-end">
                                                 <div class="d-inline-flex align-items-center gap-1">
-                                                    ${d.status === 'DRAFT' ? `
-                                                        <a href="#/send?documentId=${d.id}" class="btn btn-pill btn-pill-outline btn-sm px-3">
-                                                            <i class="fa-solid fa-pen-to-square me-1"></i> Continue Edit
+                                                    ${needsMySign ? `
+                                                        <a href="#/sign/${d.mySigningToken}" class="btn btn-pill btn-pill-primary btn-sm px-3">
+                                                            <i class="fa-solid fa-pen-nib me-1"></i> ${t('reviewAndSign')}
+                                                        </a>
+                                                    ` : (d.status === 'DRAFT' ? `
+                                                        <a href="#/editor/${d.id}" class="btn btn-pill btn-pill-outline btn-sm px-3">
+                                                            <i class="fa-solid fa-file-pen me-1 text-primary"></i> ${t('editInEditor') || 'Edit'}
+                                                        </a>
+                                                        <a href="#/send?documentId=${d.id}" class="btn btn-pill btn-pill-primary btn-sm px-3">
+                                                            <i class="fa-solid fa-paper-plane me-1"></i> Send
                                                         </a>
                                                     ` : (d.status === 'COMPLETED' ? `
                                                         <button type="button" onclick="window.downloadDoc('${d.id}', true, 'SEALED_${d.title.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf')" class="btn btn-pill btn-pill-outline btn-sm px-3">
                                                             <i class="fa-solid fa-download me-1"></i> ${t('downloadPdf')}
                                                         </button>
                                                     ` : `
-                                                        <a href="#/send?documentId=${d.id}" class="btn btn-pill btn-pill-primary btn-sm px-3">
-                                                            <i class="fa-solid fa-pen-nib me-1"></i> ${t('reviewAndSign')}
+                                                        <a href="#/documents/${d.id}" class="btn btn-pill btn-pill-outline btn-sm px-3">
+                                                            <i class="fa-regular fa-eye me-1"></i> Inspect
                                                         </a>
-                                                    `)}
+                                                    `))}
                                                     <div class="dropdown d-inline-block">
                                                         <button class="btn btn-link text-muted p-1" data-bs-toggle="dropdown"><i class="fa-solid fa-ellipsis-vertical"></i></button>
                                                         <ul class="dropdown-menu dropdown-menu-end shadow border-0" style="border-radius: 10px;">
+                                                            <li><a class="dropdown-item py-2 small" href="#/editor/${d.id}"><i class="fa-solid fa-file-pen me-2 text-primary"></i> Open in Document Editor</a></li>
                                                             <li><a class="dropdown-item py-2 small" href="#/documents/${d.id}"><i class="fa-solid fa-magnifying-glass me-2"></i> Inspect Audit Logs</a></li>
                                                             <li><a class="dropdown-item py-2 small" href="#/verify?hash=${d.finalHash || ''}"><i class="fa-solid fa-shield-halved me-2 text-success"></i> Verify Hash</a></li>
                                                         </ul>
@@ -2319,9 +2359,11 @@ async function renderReports(container) {
             tbody.innerHTML = filtered.map(d => {
                 const statusPill = d.status === 'COMPLETED' 
                     ? `<span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1"><i class="fa-solid fa-circle-check me-1"></i> Completed & Sealed</span>`
-                    : (d.status === 'SENT' || d.status === 'IN_PROGRESS' 
-                        ? `<span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2 py-1"><i class="fa-solid fa-clock me-1"></i> Awaiting Signature</span>`
-                        : `<span class="badge bg-secondary-subtle text-secondary border rounded-pill px-2 py-1">Draft</span>`);
+                    : (d.status === 'DECLINED'
+                        ? `<span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2 py-1"><i class="fa-solid fa-ban me-1"></i> Declined</span>`
+                        : (d.status === 'SENT' || d.status === 'IN_PROGRESS' 
+                            ? `<span class="badge bg-warning-subtle text-warning border border-warning-subtle rounded-pill px-2 py-1"><i class="fa-solid fa-clock me-1"></i> Awaiting Signature</span>`
+                            : `<span class="badge bg-secondary-subtle text-secondary border rounded-pill px-2 py-1">Draft</span>`));
 
                 const createdStr = d.createdAt ? new Date(d.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
                 const completedStr = d.completedAt ? new Date(d.completedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : (d.status === 'COMPLETED' ? 'Sealed' : '—');
@@ -2500,6 +2542,7 @@ async function renderDocumentDetails(container, id) {
                         <div class="text-muted small">Uploaded by <strong>${doc.ownerName}</strong> on ${new Date(doc.createdAt).toLocaleString('en-IN')}</div>
                     </div>
                     <div class="d-flex flex-wrap gap-2">
+                        <a href="#/editor/${doc.id}" class="btn btn-outline-primary btn-sm px-3"><i class="fa-solid fa-file-pen me-1"></i> ${doc.status === 'DRAFT' ? 'Open in Document Editor' : 'View / Revise in Editor'}</a>
                         ${doc.status === 'DRAFT' ? `<a href="#/send?documentId=${doc.id}" class="btn btn-primary btn-sm px-3"><i class="fa-solid fa-paper-plane me-1"></i> Send for Signature</a>` : ''}
                         ${doc.finalHash ? `<button type="button" onclick="window.downloadDoc('${doc.id}', true, 'SEALED_${doc.title.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf')" class="btn btn-success btn-sm px-3"><i class="fa-solid fa-file-shield me-1"></i> Download Sealed PDF</button>` : ''}
                         <button type="button" onclick="window.downloadDoc('${doc.id}', false, 'ORIGINAL_${doc.title.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf')" class="btn btn-outline-secondary btn-sm px-3"><i class="fa-solid fa-download me-1"></i> Original PDF</button>
@@ -2544,7 +2587,10 @@ async function renderDocumentDetails(container, id) {
                                             <div class="fw-bold">${s.name}</div>
                                             <div class="small text-muted">${s.email}${s.phone ? ` &bull; <i class="fa-brands fa-whatsapp text-success"></i> ${s.phone}` : ''}</div>
                                         </td>
-                                        <td><span class="badge rounded-pill px-2 py-1 badge-status-${s.status}">${s.status}</span></td>
+                                        <td>
+                                            <span class="badge rounded-pill px-2 py-1 badge-status-${s.status}">${s.status}</span>
+                                            ${s.status === 'DECLINED' && s.declineReason ? `<div class="small text-danger mt-1" style="font-size:0.75rem;"><i class="fa-solid fa-comment-slash me-1"></i>${s.declineReason}</div>` : ''}
+                                        </td>
                                         <td>${s.otpVerified ? '<span class="badge bg-success-subtle text-success"><i class="fa-solid fa-check me-1"></i> Verified</span>' : '<span class="badge bg-light text-muted">Pending</span>'}</td>
                                         <td class="small text-muted">${s.signedAt ? new Date(s.signedAt).toLocaleString('en-IN') : '-'}</td>
                                         <td class="text-end pe-3">
@@ -2639,7 +2685,10 @@ async function renderSend(container, docId) {
                         <h2 class="fw-bold mb-1" style="letter-spacing: -0.5px;">${t('sendDocForSignature')}</h2>
                         <p class="text-muted small mb-0">${t('sendDocDesc')}</p>
                     </div>
-                    <div>
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <a href="${docId ? `#/editor/${docId}` : (hashParams.get('template') ? `#/editor?template=${hashParams.get('template')}&title=${encodeURIComponent(prefilledTitle)}` : '#/editor')}" class="btn btn-sm btn-pill btn-pill-outline">
+                            <i class="fa-solid fa-file-pen text-primary me-1"></i> Open in Document Editor
+                        </a>
                         <span class="badge bg-card text-muted border rounded-pill px-3 py-2 fw-semibold shadow-sm" style="font-size: 0.8rem;">
                             <i class="fa-solid fa-circle text-success me-1" style="font-size: 0.45rem;"></i> ${t('aadhaarCompliant')}
                         </span>
@@ -2858,6 +2907,32 @@ async function renderSend(container, docId) {
             };
         }
 
+        const saveDraftBtn = document.getElementById('saveDraftBtn');
+        if (saveDraftBtn) {
+            saveDraftBtn.onclick = async () => {
+                saveDraftBtn.disabled = true;
+                try {
+                    if (stagedFile) {
+                        const fd = new FormData();
+                        fd.append('file', stagedFile);
+                        fd.append('title', document.getElementById('envelopeTitle').value.trim() || stagedFile.name);
+                        const uploaded = await api.uploadDocument(fd);
+                        showToast('Document saved as draft!', 'success');
+                        window.location.hash = `#/editor/${uploaded.id}`;
+                    } else if (selectedDoc) {
+                        showToast('Opening draft in Document Editor...', 'info');
+                        window.location.hash = `#/editor/${selectedDoc.id}`;
+                    } else {
+                        showToast('Please select a PDF file or open the Document Editor to draft from scratch.', 'warning');
+                    }
+                } catch (err) {
+                    showToast(err.message, 'danger');
+                } finally {
+                    saveDraftBtn.disabled = false;
+                }
+            };
+        }
+
         // Add Dynamic Signer Rows
         const addBtn = document.getElementById('addNewSignerRowBtn');
         if (addBtn) {
@@ -3007,6 +3082,30 @@ async function renderSignerPage(container, token) {
     try {
         const ctx = await api.getSigningContext(token);
 
+        const renderDeclinedScreen = (reasonText, declinedAtTs) => {
+            container.innerHTML = `
+                <div class="d-flex align-items-center justify-content-center py-5">
+                    <div class="card border-0 shadow-sm p-4 p-md-5 text-center bg-white" style="max-width: 560px; border-radius: 16px;">
+                        <div class="rounded-circle bg-danger-subtle text-danger mx-auto mb-3 d-flex align-items-center justify-content-center" style="width: 72px; height: 72px; font-size: 2rem;">
+                            <i class="fa-solid fa-ban"></i>
+                        </div>
+                        <h4 class="fw-bold mb-2 text-danger">Document Execution Declined</h4>
+                        <p class="text-muted small mb-3">
+                            You have declined to sign <strong>${ctx.documentTitle}</strong>${declinedAtTs ? ` on ${new Date(declinedAtTs).toLocaleString('en-IN')}` : ''}.
+                        </p>
+                        <div class="p-3 bg-light border rounded-3 text-start small mb-4">
+                            <div class="fw-bold text-muted text-uppercase mb-1" style="font-size: 0.72rem;">Recorded Decline Reason</div>
+                            <div class="text-dark">${reasonText || 'Declined by signer'}</div>
+                        </div>
+                        <p class="text-muted small mb-4">The sender (${ctx.senderName}) has been notified and no electronic signature was applied.</p>
+                        <div class="d-flex justify-content-center gap-2">
+                            <a href="#/" class="btn btn-outline-secondary btn-sm px-3">Go to Home</a>
+                        </div>
+                    </div>
+                </div>
+            `;
+        };
+
         if (ctx.signerStatus === 'SIGNED') {
             container.innerHTML = `
                 <div class="d-flex align-items-center justify-content-center py-5">
@@ -3018,6 +3117,11 @@ async function renderSignerPage(container, token) {
                     </div>
                 </div>
             `;
+            return;
+        }
+
+        if (ctx.signerStatus === 'DECLINED' || ctx.documentStatus === 'DECLINED') {
+            renderDeclinedScreen(ctx.declineReason || 'Declined by signer', ctx.declinedAt);
             return;
         }
 
@@ -3382,15 +3486,78 @@ async function renderSignerPage(container, token) {
             }
         };
 
-        // Decline Handler
-        document.getElementById('declineBtn').onclick = async () => {
-            const reason = prompt('Please specify reason for declining:');
-            if (reason) {
-                await api.declineSignature(token, reason);
-                showToast('Document declined.');
-                window.location.reload();
-            }
-        };
+        // Decline Handler (Rich In-App Modal instead of unreliable browser prompt)
+        const declineBtn = document.getElementById('declineBtn');
+        if (declineBtn) {
+            declineBtn.onclick = () => {
+                const existingModal = document.getElementById('declineConfirmBackdrop');
+                if (existingModal) existingModal.remove();
+
+                const overlay = document.createElement('div');
+                overlay.id = 'declineConfirmBackdrop';
+                overlay.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.6);z-index:1060;display:flex;align-items:center;justify-content:center;padding:16px;';
+                overlay.innerHTML = `
+                    <div class="card border-0 shadow-lg p-4 bg-white text-dark" style="max-width:460px;width:100%;border-radius:16px;">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h5 class="fw-bold mb-0 text-danger"><i class="fa-solid fa-ban me-2"></i>Decline to Sign Document</h5>
+                            <button type="button" class="btn-close" id="closeDeclineModalBtn"></button>
+                        </div>
+                        <p class="small text-muted mb-3">Declining will cancel your signature request on <strong>${ctx.documentTitle}</strong> and notify <strong>${ctx.senderName}</strong>.</p>
+                        <div class="mb-2 small fw-semibold text-muted">Quick Reason (optional):</div>
+                        <div class="d-flex flex-wrap gap-1 mb-3">
+                            <button type="button" class="btn btn-outline-secondary btn-xs decline-chip">Incorrect terms or pricing</button>
+                            <button type="button" class="btn btn-outline-secondary btn-xs decline-chip">Needs document edits</button>
+                            <button type="button" class="btn btn-outline-secondary btn-xs decline-chip">Wrong recipient</button>
+                            <button type="button" class="btn btn-outline-secondary btn-xs decline-chip">Requires legal review</button>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold">Reason for Declining</label>
+                            <textarea id="declineReasonInput" class="form-control" rows="3" placeholder="Enter your reason for declining (or leave default)..."></textarea>
+                            <div id="declineModalErr" class="small text-danger mt-1"></div>
+                        </div>
+                        <div class="d-flex justify-content-end gap-2">
+                            <button type="button" class="btn btn-outline-secondary btn-sm px-3" id="cancelDeclineModalBtn">Cancel</button>
+                            <button type="button" class="btn btn-danger btn-sm px-4 fw-semibold" id="confirmDeclineBtn">
+                                <i class="fa-solid fa-ban me-1"></i> Confirm Decline
+                            </button>
+                        </div>
+                    </div>
+                `;
+                document.body.appendChild(overlay);
+
+                const reasonInput = document.getElementById('declineReasonInput');
+                overlay.querySelectorAll('.decline-chip').forEach(chip => {
+                    chip.onclick = () => {
+                        reasonInput.value = chip.textContent;
+                    };
+                });
+
+                const closeModal = () => overlay.remove();
+                document.getElementById('closeDeclineModalBtn').onclick = closeModal;
+                document.getElementById('cancelDeclineModalBtn').onclick = closeModal;
+
+                document.getElementById('confirmDeclineBtn').onclick = async () => {
+                    const confirmBtn = document.getElementById('confirmDeclineBtn');
+                    const errEl = document.getElementById('declineModalErr');
+                    const reason = (reasonInput.value || '').trim() || 'Declined by signer';
+                    confirmBtn.disabled = true;
+                    confirmBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Declining...';
+                    errEl.textContent = '';
+
+                    try {
+                        await api.declineSignature(token, reason);
+                        closeModal();
+                        showToast('Document declined successfully.');
+                        renderDeclinedScreen(reason, new Date().toISOString());
+                    } catch (err) {
+                        confirmBtn.disabled = false;
+                        confirmBtn.innerHTML = '<i class="fa-solid fa-ban me-1"></i> Confirm Decline';
+                        errEl.textContent = err.message || 'Unable to decline document. Please try again.';
+                        showToast(err.message || 'Decline failed', 'danger');
+                    }
+                };
+            };
+        }
 
         // Aadhaar e-Sign Handlers
         let isAadhaarVerified = false;
@@ -3679,7 +3846,10 @@ function renderTemplates(container) {
                     <h2 class="fw-bold mb-1" style="letter-spacing: -0.5px;">${t('templatesLibrary')}</h2>
                     <p class="text-muted small mb-0">Select a pre-configured legal contract template to launch signing workflows instantly.</p>
                 </div>
-                <div>
+                <div class="d-flex gap-2">
+                    <a href="#/editor" class="btn btn-pill btn-pill-outline shadow-sm">
+                        <i class="fa-solid fa-file-pen text-primary me-1"></i> New Blank Document
+                    </a>
                     <a href="#/send" class="btn btn-pill btn-pill-primary shadow-sm">
                         <i class="fa-solid fa-plus me-1"></i> Custom Document
                     </a>
@@ -3699,11 +3869,16 @@ function renderTemplates(container) {
                                 <div class="small text-primary fw-semibold mb-2"><i class="fa-solid fa-tag me-1"></i> ${tmpl.category}</div>
                                 <p class="text-muted small mb-3" style="line-height: 1.5;">${tmpl.desc}</p>
                             </div>
-                            <div class="pt-3 border-top d-flex justify-content-between align-items-center">
+                            <div class="pt-3 border-top d-flex flex-wrap justify-content-between align-items-center gap-2">
                                 <div class="small text-muted"><i class="fa-solid fa-users me-1 text-primary"></i> ${tmpl.signers}</div>
-                                <a href="#/send?template=${tmpl.id}&title=${encodeURIComponent(tmpl.title)}" class="btn btn-sm btn-pill btn-pill-primary px-3">
-                                    <i class="fa-solid fa-paper-plane me-1"></i> ${t('useTemplate')}
-                                </a>
+                                <div class="d-flex gap-1">
+                                    <a href="#/editor?template=${tmpl.id}&title=${encodeURIComponent(tmpl.title)}" class="btn btn-sm btn-pill btn-pill-outline px-3">
+                                        <i class="fa-solid fa-file-pen me-1 text-primary"></i> ${t('editInEditor') || 'Edit in Editor'}
+                                    </a>
+                                    <a href="#/send?template=${tmpl.id}&title=${encodeURIComponent(tmpl.title)}" class="btn btn-sm btn-pill btn-pill-primary px-3">
+                                        <i class="fa-solid fa-paper-plane me-1"></i> ${t('useTemplate')}
+                                    </a>
+                                </div>
                             </div>
                         </div>
                     </div>

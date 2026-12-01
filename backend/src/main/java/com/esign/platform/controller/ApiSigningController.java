@@ -115,8 +115,11 @@ public class ApiSigningController {
             resp.put("aadhaarNumber", invite.getAadhaarNumber());
             resp.put("tokenExpiry", invite.getTokenExpiry());
             resp.put("signedAt", invite.getSignedAt());
+            resp.put("declinedAt", invite.getDeclinedAt());
+            resp.put("declineReason", invite.getDeclineReason());
 
             resp.put("documentId", doc.getId());
+            resp.put("documentStatus", doc.getStatus());
             resp.put("documentTitle", doc.getTitle());
             resp.put("documentFileName", doc.getFileName());
             resp.put("pageCount", doc.getPageCount());

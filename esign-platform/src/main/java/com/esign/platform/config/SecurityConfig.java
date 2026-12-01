@@ -132,7 +132,7 @@ public class SecurityConfig {
                                 "/sign/**"
                         ).permitAll()
                         // 4. Admin endpoints
-                        .requestMatchers("/admin/**", "/api/v1/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/admin/**", "/api/v1/admin/**").hasAnyRole("ADMIN", "MASTER_ADMIN", "COMPANY_ADMIN")
                         // 5. All other endpoints require authentication
                         .anyRequest().authenticated()
                 )

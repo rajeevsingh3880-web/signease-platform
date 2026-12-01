@@ -57,22 +57,64 @@ public class ApiDocumentController {
         User user = authService.getCurrentUser()
                 .orElseThrow(() -> new IllegalStateException("Unauthorized"));
 
-        List<Document> docs = (status != null && !status.isBlank() && !"ALL".equalsIgnoreCase(status))
-                ? documentRepository.findByUploadedByOrderByCreatedAtDesc(user).stream()
-                    .filter(d -> d.getStatus().name().equalsIgnoreCase(status)).toList()
-                : documentRepository.findByUploadedByOrderByCreatedAtDesc(user);
+        java.util.LinkedHashMap<UUID, Map<String, Object>> combined = new java.util.LinkedHashMap<>();
 
-        return ResponseEntity.ok(docs.stream().map(d -> Map.of(
-                "id", d.getId(),
-                "title", d.getTitle(),
-                "fileName", d.getFileName(),
-                "status", d.getStatus().name(),
-                "fileSize", d.getFileSize() != null ? d.getFileSize() : 0,
-                "pageCount", d.getPageCount(),
-                "createdAt", d.getCreatedAt(),
-                "originalHash", d.getOriginalHash() != null ? d.getOriginalHash() : "",
-                "finalHash", d.getFinalHash() != null ? d.getFinalHash() : ""
-        )).toList());
+        List<Document> ownedDocs = documentRepository.findByUploadedByOrderByCreatedAtDesc(user);
+        for (Document d : ownedDocs) {
+            if (status != null && !status.isBlank() && !"ALL".equalsIgnoreCase(status)
+                    && !d.getStatus().name().equalsIgnoreCase(status)) {
+                continue;
+            }
+            Map<String, Object> m = new HashMap<>();
+            m.put("id", d.getId());
+            m.put("title", d.getTitle());
+            m.put("fileName", d.getFileName());
+            m.put("status", d.getStatus().name());
+            m.put("fileSize", d.getFileSize() != null ? d.getFileSize() : 0);
+            m.put("pageCount", d.getPageCount());
+            m.put("createdAt", d.getCreatedAt());
+            m.put("completedAt", d.getCompletedAt());
+            m.put("originalHash", d.getOriginalHash() != null ? d.getOriginalHash() : "");
+            m.put("finalHash", d.getFinalHash() != null ? d.getFinalHash() : "");
+            m.put("uploadedByName", d.getUploadedBy() != null ? d.getUploadedBy().getFullName() : "");
+            m.put("isOwner", true);
+            combined.put(d.getId(), m);
+        }
+
+        if (user.getEmail() != null && !user.getEmail().isBlank()) {
+            List<SignerInvite> receivedInvites = signerInviteRepository.findBySignerEmailIgnoreCaseOrderByCreatedAtDesc(user.getEmail().trim());
+            for (SignerInvite inv : receivedInvites) {
+                Document d = inv.getSigningRequest().getDocument();
+                if (status != null && !status.isBlank() && !"ALL".equalsIgnoreCase(status)
+                        && !d.getStatus().name().equalsIgnoreCase(status)) {
+                    continue;
+                }
+                Map<String, Object> existing = combined.get(d.getId());
+                if (existing != null) {
+                    existing.put("mySigningToken", inv.getSigningToken());
+                    existing.put("mySignerStatus", inv.getStatus().name());
+                } else {
+                    Map<String, Object> m = new HashMap<>();
+                    m.put("id", d.getId());
+                    m.put("title", d.getTitle());
+                    m.put("fileName", d.getFileName());
+                    m.put("status", d.getStatus().name());
+                    m.put("fileSize", d.getFileSize() != null ? d.getFileSize() : 0);
+                    m.put("pageCount", d.getPageCount());
+                    m.put("createdAt", d.getCreatedAt());
+                    m.put("completedAt", d.getCompletedAt());
+                    m.put("originalHash", d.getOriginalHash() != null ? d.getOriginalHash() : "");
+                    m.put("finalHash", d.getFinalHash() != null ? d.getFinalHash() : "");
+                    m.put("uploadedByName", d.getUploadedBy() != null ? d.getUploadedBy().getFullName() : "");
+                    m.put("isOwner", false);
+                    m.put("mySigningToken", inv.getSigningToken());
+                    m.put("mySignerStatus", inv.getStatus().name());
+                    combined.put(d.getId(), m);
+                }
+            }
+        }
+
+        return ResponseEntity.ok(new java.util.ArrayList<>(combined.values()));
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -132,17 +174,21 @@ public class ApiDocumentController {
         resp.put("ownerName", doc.getUploadedBy().getFullName());
         resp.put("ownerEmail", doc.getUploadedBy().getEmail());
 
-        resp.put("signers", signers.stream().map(s -> Map.of(
-                "id", s.getId(),
-                "name", s.getSignerName(),
-                "email", s.getSignerEmail(),
-                "phone", s.getPhone() != null ? s.getPhone() : "",
-                "status", s.getStatus().name(),
-                "signOrder", s.getSignOrder(),
-                "otpVerified", s.getOtpVerified(),
-                "signingToken", s.getSigningToken(),
-                "signedAt", s.getSignedAt() != null ? s.getSignedAt().toString() : ""
-        )).toList());
+        resp.put("signers", signers.stream().map(s -> {
+            Map<String, Object> sm = new HashMap<>();
+            sm.put("id", s.getId());
+            sm.put("name", s.getSignerName());
+            sm.put("email", s.getSignerEmail());
+            sm.put("phone", s.getPhone() != null ? s.getPhone() : "");
+            sm.put("status", s.getStatus().name());
+            sm.put("signOrder", s.getSignOrder());
+            sm.put("otpVerified", s.getOtpVerified());
+            sm.put("signingToken", s.getSigningToken());
+            sm.put("signedAt", s.getSignedAt() != null ? s.getSignedAt().toString() : "");
+            sm.put("declinedAt", s.getDeclinedAt() != null ? s.getDeclinedAt().toString() : "");
+            sm.put("declineReason", s.getDeclineReason() != null ? s.getDeclineReason() : "");
+            return sm;
+        }).toList());
 
         resp.put("auditLogs", auditLogs.stream().map(a -> Map.of(
                 "action", a.getAction(),

@@ -297,6 +297,67 @@ export const api = {
 
     getAdminDocuments(page = 0, size = 20) {
         return this.request(`/admin/documents?page=${page}&size=${size}`);
+    },
+
+    // Embedded Document Editor & Versioning
+    openDocumentInEditor(id) {
+        return this.request(`/editor/documents/${id}`);
+    },
+
+    createDocumentFromEditor(formData) {
+        return this.request('/editor/documents', {
+            method: 'POST',
+            body: formData
+        });
+    },
+
+    saveEditorVersion(id, formData) {
+        return this.request(`/editor/documents/${id}/versions`, {
+            method: 'POST',
+            body: formData
+        });
+    },
+
+    submitEditorForSigning(id) {
+        return this.request(`/editor/documents/${id}/submit-for-signing`, {
+            method: 'POST'
+        });
+    },
+
+    cloneDocumentFromEditor(id) {
+        return this.request(`/editor/documents/${id}/clone`, {
+            method: 'POST'
+        });
+    },
+
+    async fetchEditorPdfBytes(id) {
+        const token = this.getToken();
+        const res = await fetch(`${API_BASE_URL}/editor/documents/${id}/file`, {
+            headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+        });
+        if (!res.ok) {
+            throw new Error(`Unable to load PDF bytes (HTTP ${res.status})`);
+        }
+        return await res.arrayBuffer();
+    },
+
+    async downloadEditorVersion(docId, versionId, filename = 'document_version.pdf') {
+        const token = this.getToken();
+        const res = await fetch(`${API_BASE_URL}/editor/documents/${docId}/versions/${versionId}/download`, {
+            headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+        });
+        if (!res.ok) {
+            throw new Error(`Version download failed (HTTP ${res.status})`);
+        }
+        const blob = await res.blob();
+        const blobUrl = window.URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
+        const link = document.createElement('a');
+        link.href = blobUrl;
+        link.download = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => window.URL.revokeObjectURL(blobUrl), 10000);
     }
 };
 

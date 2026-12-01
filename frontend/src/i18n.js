@@ -27,6 +27,8 @@ export const translations = {
         reports: 'Reports',
         reportGeneration: 'Report Generation',
         templates: 'Templates',
+        documentEditor: 'Document Editor',
+        editInEditor: 'Edit in Editor',
         templatesLibrary: 'Contract & Document Templates',
         useTemplate: 'Use Template',
         previewTemplate: 'Preview Template',

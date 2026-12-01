@@ -455,4 +455,37 @@ public class EmailService {
             log.warn("Could not dispatch completion email: {}", e.getMessage());
         }
     }
+
+    @Async
+    public void sendDocumentDeclinedNotification(Document document, SignerInvite signer, String reason) {
+        if (document == null || document.getUploadedBy() == null || document.getUploadedBy().getEmail() == null) return;
+        String ownerEmail = document.getUploadedBy().getEmail().trim();
+        String ownerName = document.getUploadedBy().getFullName() != null ? document.getUploadedBy().getFullName() : "Document Owner";
+        String signerName = signer != null ? signer.getSignerName() : "A signer";
+        String signerEmail = signer != null ? signer.getSignerEmail() : "";
+        String cleanReason = (reason != null && !reason.isBlank()) ? reason.trim() : "No specific reason provided";
+
+        String subject = "Action Notice: Document Declined - " + document.getTitle();
+        String plainText = "Hello " + ownerName + ",\n\n" +
+                signerName + " (" + signerEmail + ") has declined to sign the document \"" + document.getTitle() + "\".\n\n" +
+                "Decline Reason: " + cleanReason + "\n\n" +
+                "You can review or revise this document in SignEase Document Editor and resend a new version if needed.\n\n" +
+                "Best regards,\nThe SignEase Team";
+
+        String html = "<div style='font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;max-width:560px;margin:0 auto;padding:24px;background:#ffffff;border:1px solid #fecaca;border-radius:12px;'>" +
+                "<div style='background:#dc2626;color:#ffffff;padding:16px 20px;border-radius:8px 8px 0 0;'><h2 style='margin:0;font-size:18px;'>Document Execution Declined</h2></div>" +
+                "<div style='padding:20px;'>" +
+                "<p>Hello <strong>" + ownerName + "</strong>,</p>" +
+                "<p><strong>" + signerName + "</strong> (" + signerEmail + ") has declined to sign <strong>" + document.getTitle() + "</strong>.</p>" +
+                "<div style='padding:12px 16px;background:#fef2f2;border-left:4px solid #dc2626;border-radius:4px;margin:16px 0;'>" +
+                "<strong>Reason:</strong> " + cleanReason + "</div>" +
+                "<p style='font-size:13px;color:#64748b;'>You can duplicate and edit this document in the SignEase Document Editor to send an updated revision.</p>" +
+                "</div></div>";
+
+        try {
+            dispatchEmail(ownerEmail, subject, plainText, html);
+        } catch (Exception e) {
+            log.warn("Could not dispatch decline notification email: {}", e.getMessage());
+        }
+    }
 }

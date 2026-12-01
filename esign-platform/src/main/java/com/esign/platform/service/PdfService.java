@@ -15,6 +15,7 @@ import org.apache.pdfbox.pdmodel.font.PDFont;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -247,12 +248,25 @@ public class PdfService {
                 cs.endText();
 
                 curY -= 14;
-                drawCertRow(cs, fontBold, fontRegular, 45, curY, "Status:", signer.getStatus().name() + " (OTP Verified: " + (signer.getOtpVerified() ? "YES" : "NO") + ")");
+                String statusText = signer.getStatus().name();
+                if (Boolean.TRUE.equals(signer.getAadhaarVerified())) {
+                    statusText += " (Aadhaar e-KYC: YES - " + signer.getAadhaarNumber() + ")";
+                } else {
+                    statusText += " (OTP Verified: " + (signer.getOtpVerified() ? "YES" : "NO") + ")";
+                }
+                drawCertRow(cs, fontBold, fontRegular, 45, curY, "Status:", statusText);
                 curY -= 13;
                 String signedTime = signer.getSignedAt() != null ? signer.getSignedAt().format(dtf) : "N/A";
                 drawCertRow(cs, fontBold, fontRegular, 45, curY, "Timestamp:", signedTime);
                 curY -= 13;
-                drawCertRow(cs, fontBold, fontRegular, 45, curY, "Legal Basis:", signer.getSignatureMethod() + " / IT Act 2000 Section 10A");
+                String legalBasis = Boolean.TRUE.equals(signer.getAadhaarVerified())
+                        ? "IT Act 2000 Section 3A (Aadhaar eSign / UIDAI Authentication)"
+                        : (signer.getSignatureMethod() + " / IT Act 2000 Section 10A");
+                drawCertRow(cs, fontBold, fontRegular, 45, curY, "Legal Basis:", legalBasis);
+                if (signer.getAadhaarTxnId() != null) {
+                    curY -= 13;
+                    drawCertRow(cs, fontBold, fontRegular, 45, curY, "UIDAI Ref:", signer.getAadhaarTxnId());
+                }
                 curY -= 10;
             }
 
@@ -319,6 +333,146 @@ public class PdfService {
         }
         cs.showText(textToDraw);
         cs.endText();
+    }
+
+    /**
+     * Extract text page-by-page from an existing PDF using Apache PDFBox.
+     */
+    public java.util.List<String> extractPdfPagesText(File pdfFile) {
+        java.util.List<String> pages = new java.util.ArrayList<>();
+        if (pdfFile == null || !pdfFile.exists()) return pages;
+        try (PDDocument doc = Loader.loadPDF(pdfFile)) {
+            PDFTextStripper stripper = new PDFTextStripper();
+            int total = doc.getNumberOfPages();
+            for (int i = 1; i <= total; i++) {
+                stripper.setStartPage(i);
+                stripper.setEndPage(i);
+                pages.add(stripper.getText(doc));
+            }
+        } catch (Exception e) {
+            log.warn("Could not extract PDF text for {}: {}", pdfFile.getName(), e.getMessage());
+        }
+        return pages;
+    }
+
+    /**
+     * Generate a cleanly formatted multi-page A4 PDF fallback from plain/markdown text.
+     */
+    public File generateFormattedPdfFromText(File dest, String title, String textContent, String headerText, String footerText) throws Exception {
+        if (dest.getParentFile() != null) dest.getParentFile().mkdirs();
+        try (PDDocument pdf = new PDDocument()) {
+            PDFont fontRegular = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+            PDFont fontBold = new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD);
+
+            String safeTitle = sanitizePdfText(title != null && !title.isBlank() ? title : "Agreement");
+            String safeHeader = sanitizePdfText(headerText != null ? headerText : "");
+            String safeFooter = sanitizePdfText(footerText != null ? footerText : "SignEase Electronic Document");
+            String body = sanitizePdfText(textContent != null ? textContent : "");
+
+            java.util.List<String> lines = new java.util.ArrayList<>();
+            for (String rawLine : body.split("\\r?\\n")) {
+                if (rawLine.isEmpty()) {
+                    lines.add("");
+                    continue;
+                }
+                // Word wrap at ~88 characters for A4 margins
+                String remaining = rawLine;
+                while (remaining.length() > 88) {
+                    int split = remaining.lastIndexOf(' ', 88);
+                    if (split <= 0) split = 88;
+                    lines.add(remaining.substring(0, split));
+                    remaining = remaining.substring(split).trim();
+                }
+                lines.add(remaining);
+            }
+            if (lines.isEmpty()) lines.add(" ");
+
+            int idx = 0;
+            int pageNum = 1;
+            while (idx < lines.size()) {
+                PDPage page = new PDPage(PDRectangle.A4);
+                pdf.addPage(page);
+                float pw = page.getMediaBox().getWidth();
+                float ph = page.getMediaBox().getHeight();
+
+                try (PDPageContentStream cs = new PDPageContentStream(pdf, page)) {
+                    float y = ph - 50;
+                    if (!safeHeader.isBlank()) {
+                        cs.beginText();
+                        cs.setFont(fontRegular, 8);
+                        cs.setNonStrokingColor(new Color(100, 116, 139));
+                        cs.newLineAtOffset(50, ph - 30);
+                        cs.showText(safeHeader.length() > 95 ? safeHeader.substring(0, 92) + "..." : safeHeader);
+                        cs.endText();
+                    }
+
+                    if (pageNum == 1) {
+                        cs.beginText();
+                        cs.setFont(fontBold, 15);
+                        cs.setNonStrokingColor(new Color(15, 23, 42));
+                        cs.newLineAtOffset(50, y);
+                        cs.showText(safeTitle.length() > 68 ? safeTitle.substring(0, 65) + "..." : safeTitle);
+                        cs.endText();
+                        y -= 24;
+
+                        cs.setStrokingColor(new Color(203, 213, 225));
+                        cs.setLineWidth(0.75f);
+                        cs.moveTo(50, y + 6);
+                        cs.lineTo(pw - 50, y + 6);
+                        cs.stroke();
+                        y -= 14;
+                    }
+
+                    while (idx < lines.size() && y > 65) {
+                        String line = lines.get(idx++);
+                        if (!line.isEmpty()) {
+                            cs.beginText();
+                            cs.setFont(fontRegular, 10.5f);
+                            cs.setNonStrokingColor(new Color(30, 41, 59));
+                            cs.newLineAtOffset(50, y);
+                            cs.showText(line);
+                            cs.endText();
+                        }
+                        y -= 15;
+                    }
+
+                    cs.beginText();
+                    cs.setFont(fontRegular, 8);
+                    cs.setNonStrokingColor(new Color(148, 163, 184));
+                    cs.newLineAtOffset(50, 32);
+                    cs.showText((safeFooter.length() > 75 ? safeFooter.substring(0, 72) + "..." : safeFooter) + "  |  Page " + pageNum);
+                    cs.endText();
+                }
+                pageNum++;
+            }
+            pdf.save(dest);
+        }
+        return dest;
+    }
+
+    private String sanitizePdfText(String input) {
+        if (input == null) return "";
+        StringBuilder sb = new StringBuilder();
+        for (char c : input.toCharArray()) {
+            if (c == '\t') {
+                sb.append("    ");
+            } else if (c == '\n' || c == '\r' || (c >= 32 && c <= 126)) {
+                sb.append(c);
+            } else if (c == '\u2013' || c == '\u2014') {
+                sb.append('-');
+            } else if (c == '\u2018' || c == '\u2019') {
+                sb.append('\'');
+            } else if (c == '\u201C' || c == '\u201D') {
+                sb.append('"');
+            } else if (c == '\u2022') {
+                sb.append('*');
+            } else if (c >= 160 && c <= 255) {
+                sb.append(c);
+            } else {
+                sb.append(' ');
+            }
+        }
+        return sb.toString();
     }
 }
 

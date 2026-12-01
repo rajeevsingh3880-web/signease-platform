@@ -581,16 +581,32 @@ public class SigningService {
     @Transactional
     public void declineSignature(UUID token, String reason, String ipAddress, String userAgent) {
         SignerInvite invite = signerInviteRepository.findBySigningToken(token)
-                .orElseThrow(() -> new InvalidTokenException("Invalid token"));
+                .orElseThrow(() -> new InvalidTokenException("Invalid or expired signing link"));
+
+        if (invite.getStatus() == SignerInvite.Status.SIGNED) {
+            throw new IllegalStateException("You have already signed this document and cannot decline it.");
+        }
 
         Document doc = invite.getSigningRequest().getDocument();
+        String cleanReason = (reason != null && !reason.isBlank()) ? reason.trim() : "Declined by signer";
+
+        if (invite.getStatus() == SignerInvite.Status.DECLINED) {
+            return;
+        }
+
         invite.setStatus(SignerInvite.Status.DECLINED);
         invite.setDeclinedAt(LocalDateTime.now());
-        invite.setDeclineReason(reason);
+        invite.setDeclineReason(cleanReason);
         signerInviteRepository.save(invite);
 
         doc.setStatus(Document.Status.DECLINED);
         documentRepository.save(doc);
+
+        SigningRequest req = invite.getSigningRequest();
+        if (req != null && req.getStatus() != SigningRequest.Status.COMPLETED) {
+            req.setStatus(SigningRequest.Status.CANCELLED);
+            requestRepository.save(req);
+        }
 
         auditService.logAction(
                 doc,
@@ -599,10 +615,12 @@ public class SigningService {
                 "signer.declined",
                 "SIGNER_INVITE",
                 invite.getId().toString(),
-                "Signer declined to sign: " + invite.getSignerEmail() + " (Reason: " + reason + ")",
+                "Signer declined to sign: " + invite.getSignerEmail() + " (Reason: " + cleanReason + ")",
                 ipAddress,
                 userAgent
         );
+
+        emailService.sendDocumentDeclinedNotification(doc, invite, cleanReason);
     }
 
     private void sealAndCompleteDocument(Document document, SigningRequest signingRequest, String ipAddress, String userAgent) {

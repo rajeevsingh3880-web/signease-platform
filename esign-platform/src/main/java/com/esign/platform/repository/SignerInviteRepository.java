@@ -18,6 +18,8 @@ public interface SignerInviteRepository extends JpaRepository<SignerInvite, UUID
 
     List<SignerInvite> findBySignerEmailOrderByCreatedAtDesc(String signerEmail);
 
+    List<SignerInvite> findBySignerEmailIgnoreCaseOrderByCreatedAtDesc(String signerEmail);
+
     long countBySigningRequestAndStatus(SigningRequest signingRequest, SignerInvite.Status status);
 
     long countBySigningRequest(SigningRequest signingRequest);

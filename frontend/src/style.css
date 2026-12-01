@@ -996,3 +996,22 @@ footer {
     color: #f8fafc;
     border-color: #334155;
 }
+
+/* Declined Status Pill & Embedded Document Editor Styles */
+.status-declined { background: #fef2f2; color: #b91c1c; }
+.status-declined .status-dot { background: #dc2626; }
+[data-bs-theme="dark"] .status-declined { background: rgba(220, 38, 38, 0.18); color: #fca5a5; }
+
+.badge-status-DECLINED { background: #fee2e2; color: #b91c1c; }
+.badge-status-SIGNED, .badge-status-COMPLETED { background: #dcfce7; color: #15803d; }
+.badge-status-PENDING, .badge-status-INVITED, .badge-status-OPENED, .badge-status-SENT, .badge-status-IN_PROGRESS { background: #fef3c7; color: #b45309; }
+.badge-status-DRAFT { background: #e2e8f0; color: #334155; }
+
+.rich-editor-surface h1 { font-size: 1.55rem; font-weight: 800; color: #0f172a; margin-bottom: 0.75rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.4rem; }
+.rich-editor-surface h2 { font-size: 1.2rem; font-weight: 700; color: #1d4ed8; margin-top: 1.1rem; margin-bottom: 0.5rem; }
+.rich-editor-surface h3 { font-size: 1.05rem; font-weight: 700; color: #1e293b; margin-top: 0.85rem; }
+.rich-editor-surface table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+.rich-editor-surface th, .rich-editor-surface td { border: 1px solid #cbd5e1; padding: 8px 10px; font-size: 0.9rem; }
+.rich-editor-surface th { background: #f1f5f9; font-weight: 700; }
+.rich-editor-surface blockquote { border-left: 4px solid #3b82f6; background: #f8fafc; padding: 8px 14px; color: #475569; margin: 10px 0; }
+.btn-xs { padding: 0.15rem 0.45rem; font-size: 0.75rem; border-radius: 6px; }
