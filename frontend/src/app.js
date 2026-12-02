@@ -2757,11 +2757,34 @@ async function renderSend(container, docId) {
                         </div>
 
                         <div class="mt-3">
-                            <input type="text" id="envelopeTitle" class="form-control" placeholder="Agreement Title (e.g. Master Service Agreement)" value="${selectedDoc ? selectedDoc.title : prefilledTitle}" required>
+                            <label class="form-label small fw-bold text-muted text-uppercase mb-1">Agreement Title &amp; Template Editor</label>
+                            <div class="row g-2 align-items-center">
+                                <div class="col-md-6">
+                                    <input type="text" id="envelopeTitle" class="form-control" placeholder="Agreement Title (e.g. Master Service Agreement)" value="${selectedDoc ? selectedDoc.title : prefilledTitle}" required>
+                                </div>
+                                <div class="col-md-4">
+                                    <select id="workflowTemplateSelect" class="form-select">
+                                        <option value="">-- Choose Legal Template (Optional) --</option>
+                                        <option value="msa" ${hashParams.get('template') === 'msa' ? 'selected' : ''}>Master Service Agreement (MSA)</option>
+                                        <option value="nda" ${hashParams.get('template') === 'nda' ? 'selected' : ''}>Mutual Non-Disclosure Agreement (NDA)</option>
+                                        <option value="offer_letter" ${hashParams.get('template') === 'offer_letter' ? 'selected' : ''}>Employment Offer Letter</option>
+                                        <option value="vendor_agreement" ${hashParams.get('template') === 'vendor_agreement' ? 'selected' : ''}>Vendor Procurement Agreement</option>
+                                        <option value="commercial_lease" ${hashParams.get('template') === 'commercial_lease' ? 'selected' : ''}>Commercial Office Space Lease</option>
+                                        <option value="founder_ip" ${hashParams.get('template') === 'founder_ip' ? 'selected' : ''}>Founder IP Assignment</option>
+                                        <option value="blank">Blank Legal Document</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-2">
+                                    <button type="button" id="openTemplateInEditorBtn" class="btn btn-outline-primary w-100 fw-semibold" title="Edit in Document Studio">
+                                        <i class="fa-solid fa-file-pen me-1"></i> Edit
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="form-text small text-muted">Pick a template to populate this agreement or click <strong>Edit</strong> to customize it in the Document Editor.</div>
                         </div>
                     </div>
 
-                    <!-- STEP 2: Add Signers (Matches Screenshot 3) -->
+                    <!-- STEP 2: Add Signers -->
                     <div class="wizard-card">
                         <div class="d-flex justify-content-between align-items-center mb-1">
                             <div class="d-flex align-items-center">
@@ -2779,20 +2802,13 @@ async function renderSend(container, docId) {
                             <!-- Signer Row 1 -->
                             <div class="signer-input-row p-3 mb-3 border rounded-3 bg-card shadow-xs">
                                 <div class="row g-2 align-items-center mb-2">
-                                    <div class="col-md-4">
+                                    <div class="col-md-6">
                                         <div class="meta-box-label"><i class="fa-regular fa-user"></i> ${t('signerName')} *</div>
                                         <input type="text" class="form-control s-name" placeholder="e.g. Sarah Jenkins" value="Sarah Jenkins" required>
                                     </div>
-                                    <div class="col-md-4">
+                                    <div class="col-md-5">
                                         <div class="meta-box-label"><i class="fa-regular fa-envelope"></i> ${t('emailAddress')} *</div>
                                         <input type="email" class="form-control s-email" placeholder="name@company.com" value="s.jenkins@acmecorp.io" required>
-                                    </div>
-                                    <div class="col-md-3">
-                                        <div class="meta-box-label">${t('role')}</div>
-                                        <select class="form-select s-role">
-                                            <option value="SIGNER" selected>${t('needsToSign')}</option>
-                                            <option value="VIEWER">${t('receivesCopy')}</option>
-                                        </select>
                                     </div>
                                     <div class="col-md-1 text-end pt-3">
                                         <button type="button" class="btn btn-link text-danger p-1" onclick="this.closest('.signer-input-row').remove()" title="Delete">
@@ -2821,19 +2837,10 @@ async function renderSend(container, docId) {
                                             <option value="AADHAAR_ESIGN">Aadhaar e-Sign (UIDAI)</option>
                                         </select>
                                     </div>
-                                    <div class="col-md-2">
-                                        <div class="meta-box-label"><i class="fa-solid fa-layer-group"></i> Client Tier</div>
-                                        <select class="form-select s-tier">
-                                            <option value="0" selected>Tier 0 (Standard)</option>
-                                            <option value="1">Tier 1 (Approver)</option>
-                                            <option value="2">Tier 2 (Counterparty)</option>
-                                            <option value="3">Tier 3 (Executive)</option>
-                                        </select>
-                                    </div>
-                                    <div class="col-md-12 mt-2">
+                                    <div class="col-md-3">
                                         <div class="meta-box-label text-primary"><i class="fa-solid fa-signature"></i> Allowed Signature Mode</div>
                                         <select class="form-select s-sig-mode">
-                                            <option value="ANY" selected>All Signature Modes (Draw, Type, Upload, Aadhaar)</option>
+                                            <option value="ANY" selected>All Signature Modes</option>
                                             <option value="DRAWN">Draw Signature Only</option>
                                             <option value="TYPED">Type Name Only</option>
                                             <option value="UPLOADED">Upload Image Only</option>
@@ -2851,24 +2858,7 @@ async function renderSend(container, docId) {
                         </div>
                     </div>
 
-                    <!-- Tamper-Proof Audit Bar (Matches Screenshot 3) -->
-                    <div class="trust-banner-card mb-4">
-                        <div class="d-flex align-items-center gap-3">
-                            <div class="file-thumb-icon"><i class="fa-solid fa-shield-halved"></i></div>
-                            <div>
-                                <h6 class="fw-bold mb-1">${t('tamperProofAudit')}</h6>
-                                <p class="text-muted small mb-0">${t('tamperProofDesc')}</p>
-                            </div>
-                        </div>
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" id="sendReminderCheck" checked>
-                            <label class="form-check-label small fw-semibold text-main" for="sendReminderCheck">
-                                ${t('sendReminder48h')}
-                            </label>
-                        </div>
-                    </div>
-
-                    <!-- Bottom Action Buttons (Matches Screenshot 3) -->
+                    <!-- Bottom Action Buttons -->
                     <div class="d-flex justify-content-between align-items-center">
                         <a href="#/documents" class="btn btn-pill btn-pill-outline btn-sm px-4">${t('cancel')}</a>
                         <div class="d-flex gap-2">
@@ -2954,6 +2944,54 @@ async function renderSend(container, docId) {
             };
         }
 
+        // Template selector & inline Document Editor trigger in Agreement Title box
+        const tmplSelect = document.getElementById('workflowTemplateSelect');
+        const titleInput = document.getElementById('envelopeTitle');
+        const openTmplEditorBtn = document.getElementById('openTemplateInEditorBtn');
+
+        if (tmplSelect) {
+            tmplSelect.onchange = () => {
+                const selectedOpt = tmplSelect.options[tmplSelect.selectedIndex];
+                if (tmplSelect.value && titleInput) {
+                    titleInput.value = selectedOpt.textContent.trim();
+                    showToast(`Template "${titleInput.value}" selected. Click Edit to customize or upload/send.`, 'info');
+                }
+            };
+        }
+
+        if (openTmplEditorBtn) {
+            openTmplEditorBtn.onclick = () => {
+                const curDocId = selectedDoc ? selectedDoc.id : docId;
+                if (curDocId) {
+                    window.location.hash = `#/editor/${curDocId}`;
+                    return;
+                }
+                const tmplVal = tmplSelect && tmplSelect.value ? tmplSelect.value : 'blank';
+                const curTitle = titleInput ? titleInput.value.trim() : '';
+                window.location.hash = `#/editor?template=${encodeURIComponent(tmplVal)}&title=${encodeURIComponent(curTitle)}`;
+            };
+        }
+
+        // Auto-sync Delivery Channel -> Verification Option helper
+        const bindChannelVerifSync = (rowEl) => {
+            if (!rowEl) return;
+            const channelSel = rowEl.querySelector('.s-channel');
+            const verifSel = rowEl.querySelector('.s-verif');
+            if (!channelSel || !verifSel) return;
+
+            const syncFn = () => {
+                const ch = channelSel.value;
+                if (ch === 'EMAIL') {
+                    verifSel.value = 'EMAIL_OTP';
+                } else if (ch === 'WHATSAPP' || ch === 'EMAIL_AND_WHATSAPP') {
+                    verifSel.value = 'WHATSAPP_OTP';
+                }
+            };
+            channelSel.addEventListener('change', syncFn);
+        };
+
+        document.querySelectorAll('.signer-input-row').forEach(bindChannelVerifSync);
+
         // Add Dynamic Signer Rows
         const addBtn = document.getElementById('addNewSignerRowBtn');
         if (addBtn) {
@@ -2963,20 +3001,13 @@ async function renderSend(container, docId) {
                 row.className = 'signer-input-row p-3 mb-3 border rounded-3 bg-card shadow-xs';
                 row.innerHTML = `
                     <div class="row g-2 align-items-center mb-2">
-                        <div class="col-md-4">
+                        <div class="col-md-6">
                             <div class="meta-box-label"><i class="fa-regular fa-user"></i> ${t('signerName')} *</div>
                             <input type="text" class="form-control s-name" placeholder="e.g. Vikram Mehta" required>
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-md-5">
                             <div class="meta-box-label"><i class="fa-regular fa-envelope"></i> ${t('emailAddress')} *</div>
                             <input type="email" class="form-control s-email" placeholder="name@company.com" required>
-                        </div>
-                        <div class="col-md-3">
-                            <div class="meta-box-label">${t('role')}</div>
-                            <select class="form-select s-role">
-                                <option value="SIGNER" selected>${t('needsToSign')}</option>
-                                <option value="VIEWER">${t('receivesCopy')}</option>
-                            </select>
                         </div>
                         <div class="col-md-1 text-end pt-3">
                             <button type="button" class="btn btn-link text-danger p-1" onclick="this.closest('.signer-input-row').remove()" title="Delete">
@@ -3006,18 +3037,9 @@ async function renderSend(container, docId) {
                             </select>
                         </div>
                         <div class="col-md-3">
-                            <div class="meta-box-label"><i class="fa-solid fa-layer-group"></i> Client Tier</div>
-                            <select class="form-select s-tier">
-                                <option value="0" selected>Tier 0 (Standard)</option>
-                                <option value="1">Tier 1 (Approver)</option>
-                                <option value="2">Tier 2 (Counterparty)</option>
-                                <option value="3">Tier 3 (Executive)</option>
-                            </select>
-                        </div>
-                        <div class="col-md-12 mt-2">
                             <div class="meta-box-label text-primary"><i class="fa-solid fa-signature"></i> Allowed Signature Mode</div>
                             <select class="form-select s-sig-mode">
-                                <option value="ANY" selected>All Signature Modes (Draw, Type, Upload, Aadhaar)</option>
+                                <option value="ANY" selected>All Signature Modes</option>
                                 <option value="DRAWN">Draw Signature Only</option>
                                 <option value="TYPED">Type Name Only</option>
                                 <option value="UPLOADED">Upload Image Only</option>
@@ -3027,6 +3049,7 @@ async function renderSend(container, docId) {
                     </div>
                 `;
                 list.appendChild(row);
+                bindChannelVerifSync(row);
             };
         }
 
@@ -3040,15 +3063,21 @@ async function renderSend(container, docId) {
             try {
                 let targetDocId = selectedDoc ? selectedDoc.id : null;
 
-                // If a new file is staged, upload it first
+                // If a new file is staged, upload it first (or auto-generate from selected template if picked)
                 if (stagedFile) {
                     const fd = new FormData();
                     fd.append('file', stagedFile);
                     fd.append('title', document.getElementById('envelopeTitle').value.trim() || stagedFile.name);
                     const uploaded = await api.uploadDocument(fd);
                     targetDocId = uploaded.id;
+                } else if (!targetDocId && tmplSelect && tmplSelect.value) {
+                    const fd = new FormData();
+                    fd.append('title', document.getElementById('envelopeTitle').value.trim() || tmplSelect.options[tmplSelect.selectedIndex].textContent.trim());
+                    fd.append('description', 'Generated from template: ' + tmplSelect.value);
+                    const created = await api.uploadDocument(fd);
+                    targetDocId = created.id;
                 } else if (!targetDocId) {
-                    alert('Please select or drop a PDF file in Step 1.');
+                    alert('Please select or drop a PDF file, or choose a template in Step 1.');
                     btn.disabled = false;
                     btn.innerHTML = t('sendForSignature');
                     return;
@@ -3064,8 +3093,8 @@ async function renderSend(container, docId) {
                         deliveryChannel: r.querySelector('.s-channel') ? r.querySelector('.s-channel').value : 'EMAIL_AND_WHATSAPP',
                         verificationMethod: r.querySelector('.s-verif') ? r.querySelector('.s-verif').value : 'WHATSAPP_OTP',
                         allowedSignatureType: r.querySelector('.s-sig-mode') ? r.querySelector('.s-sig-mode').value : 'ANY',
-                        clientTier: r.querySelector('.s-tier') ? parseInt(r.querySelector('.s-tier').value, 10) : 0,
-                        role: r.querySelector('.s-role').value,
+                        clientTier: 0,
+                        role: 'SIGNER',
                         order: idx + 1
                     });
                 });
