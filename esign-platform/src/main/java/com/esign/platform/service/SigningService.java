@@ -83,6 +83,9 @@ public class SigningService {
             String verification = (signerDto.getVerificationMethod() != null && !signerDto.getVerificationMethod().isBlank())
                     ? signerDto.getVerificationMethod().trim().toUpperCase()
                     : "WHATSAPP_OTP";
+            String allowedSigType = (signerDto.getAllowedSignatureType() != null && !signerDto.getAllowedSignatureType().isBlank())
+                    ? signerDto.getAllowedSignatureType().trim().toUpperCase()
+                    : "ANY";
 
             SignerInvite invite = SignerInvite.builder()
                     .signingRequest(savedRequest)
@@ -91,6 +94,7 @@ public class SigningService {
                     .phone(signerDto.getPhone())
                     .deliveryChannel(delivery)
                     .verificationMethod(verification)
+                    .allowedSignatureType(allowedSigType)
                     .clientTier(signerDto.getClientTier() != null ? signerDto.getClientTier() : 0)
                     .signOrder(signerDto.getOrder() != null ? signerDto.getOrder() : order++)
                     .status(SignerInvite.Status.PENDING)
@@ -496,6 +500,13 @@ public class SigningService {
             sigType = Signature.SignatureType.UPLOADED;
         } else if ("AADHAAR_ESIGN".equalsIgnoreCase(dto.getSignatureType())) {
             sigType = Signature.SignatureType.AADHAAR_ESIGN;
+        }
+
+        String allowedType = invite.getAllowedSignatureType();
+        if (allowedType != null && !allowedType.isBlank() && !"ANY".equalsIgnoreCase(allowedType)) {
+            if (!sigType.name().equalsIgnoreCase(allowedType)) {
+                throw new IllegalArgumentException("Sender restricted signature method to: " + allowedType);
+            }
         }
 
         String sigData = dto.getSignatureData();

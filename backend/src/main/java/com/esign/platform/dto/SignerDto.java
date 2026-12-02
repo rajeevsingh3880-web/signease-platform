@@ -16,6 +16,7 @@ public class SignerDto {
     private Integer order;
     private String deliveryChannel;
     private String verificationMethod;
+    private String allowedSignatureType;
     private Integer clientTier;
 }
 

@@ -654,9 +654,12 @@ export async function renderDocumentEditor(container, docId, showToast) {
             <div class="container py-5 text-center" style="max-width: 560px;">
                 <div class="card p-5 border-0 shadow-sm bg-card rounded-4">
                     <i class="fa-solid fa-triangle-exclamation text-danger fs-1 mb-3"></i>
-                    <h4 class="fw-bold mb-2">Unable to Open Document</h4>
+                    <h4 class="fw-bold mb-2">Unable to Edit Document</h4>
                     <p class="text-muted small mb-4">${err.message}</p>
-                    <a href="#/documents" class="btn btn-pill btn-pill-primary px-4">Back to Documents</a>
+                    <div class="d-flex justify-content-center gap-2">
+                        <a href="#/editor" class="btn btn-pill btn-pill-primary px-4"><i class="fa-solid fa-plus me-1"></i> Create New Document</a>
+                        <a href="#/documents" class="btn btn-pill btn-pill-outline px-4">Back to Documents</a>
+                    </div>
                 </div>
             </div>
         `;
@@ -714,11 +717,15 @@ export async function renderDocumentEditor(container, docId, showToast) {
                             <button type="button" class="btn btn-sm btn-pill btn-pill-primary fw-semibold shadow-sm px-3" id="submitForSigningBtn">
                                 <i class="fa-solid fa-paper-plane me-1"></i> Submit for Signing
                             </button>
+                        ` : (editorState.status === 'COMPLETED' ? `
+                            <a href="#/editor" class="btn btn-sm btn-pill btn-pill-primary fw-semibold px-3">
+                                <i class="fa-solid fa-plus me-1"></i> New Document
+                            </a>
                         ` : `
                             <button type="button" class="btn btn-sm btn-pill btn-pill-primary fw-semibold px-3" id="cloneEditableBtn">
                                 <i class="fa-solid fa-code-branch me-1"></i> Create Editable Copy
                             </button>
-                        `}
+                        `)}
                     </div>
                 </div>
 

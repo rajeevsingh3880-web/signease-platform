@@ -1455,6 +1455,27 @@ async function renderDashboard(container) {
         let customStart = '';
         let customEnd = '';
 
+        const countDocsForTf = (tf) => {
+            if (tf === 'ALL') return allDocs.length;
+            const nowTs = new Date();
+            return allDocs.filter(doc => {
+                const d = doc.createdAt ? new Date(doc.createdAt) : null;
+                if (!d || isNaN(d.getTime())) return false;
+                const ts = d.getTime();
+                if (tf === 'TODAY') return ts >= new Date(nowTs.getFullYear(), nowTs.getMonth(), nowTs.getDate()).getTime();
+                if (tf === '7DAYS') return ts >= nowTs.getTime() - (7 * 24 * 60 * 60 * 1000);
+                if (tf === '30DAYS') return ts >= nowTs.getTime() - (30 * 24 * 60 * 60 * 1000);
+                if (tf === 'THIS_MONTH') return ts >= new Date(nowTs.getFullYear(), nowTs.getMonth(), 1).getTime();
+                return true;
+            }).length;
+        };
+
+        const cntAll = countDocsForTf('ALL');
+        const cntToday = countDocsForTf('TODAY');
+        const cnt7 = countDocsForTf('7DAYS');
+        const cnt30 = countDocsForTf('30DAYS');
+        const cntMonth = countDocsForTf('THIS_MONTH');
+
         container.innerHTML = `
             <div class="container-fluid px-lg-4 py-4">
                 <!-- Top Greeting & Compliance Header -->
@@ -1475,18 +1496,23 @@ async function renderDashboard(container) {
                     </div>
                 </div>
 
-                <!-- Timeframe Filter Toolbar (Tracks Today, Last 7 Days, Last 30 Days, This Month, Custom Range) -->
+                <!-- Timestamp / Timeframe Countable Dropdown Toolbar -->
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 p-2 px-3 mb-4 bg-card rounded-3 border shadow-sm">
-                    <div class="d-flex align-items-center gap-1 flex-wrap">
-                        <span class="small fw-bold text-muted text-uppercase me-2" style="font-size: 0.72rem; letter-spacing: 0.5px;">
-                            <i class="fa-solid fa-clock-rotate-left text-primary me-1"></i> Timeframe:
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <label for="dashTimeframeSelect" class="small fw-bold text-muted text-uppercase mb-0" style="font-size: 0.72rem; letter-spacing: 0.5px;">
+                            <i class="fa-solid fa-clock-rotate-left text-primary me-1"></i> Timestamp:
+                        </label>
+                        <select id="dashTimeframeSelect" class="form-select form-select-sm w-auto fw-semibold" style="min-width: 220px;">
+                            <option value="ALL" selected>${t('timeframeAll')} (${cntAll})</option>
+                            <option value="TODAY">${t('timeframeToday')} (${cntToday})</option>
+                            <option value="7DAYS">${t('timeframeLast7Days')} (${cnt7})</option>
+                            <option value="30DAYS">${t('timeframeLast30Days')} (${cnt30})</option>
+                            <option value="THIS_MONTH">${t('timeframeThisMonth')} (${cntMonth})</option>
+                            <option value="CUSTOM">${t('timeframeCustom')}...</option>
+                        </select>
+                        <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-1" id="dashTimestampCounter">
+                            ${cntAll} Document${cntAll === 1 ? '' : 's'}
                         </span>
-                        <button type="button" class="btn btn-sm btn-pill tf-btn btn-primary" data-tf="ALL">${t('timeframeAll')}</button>
-                        <button type="button" class="btn btn-sm btn-pill tf-btn btn-outline-secondary" data-tf="TODAY">${t('timeframeToday')}</button>
-                        <button type="button" class="btn btn-sm btn-pill tf-btn btn-outline-secondary" data-tf="7DAYS">${t('timeframeLast7Days')}</button>
-                        <button type="button" class="btn btn-sm btn-pill tf-btn btn-outline-secondary" data-tf="30DAYS">${t('timeframeLast30Days')}</button>
-                        <button type="button" class="btn btn-sm btn-pill tf-btn btn-outline-secondary" data-tf="THIS_MONTH">${t('timeframeThisMonth')}</button>
-                        <button type="button" class="btn btn-sm btn-pill tf-btn btn-outline-secondary" data-tf="CUSTOM">${t('timeframeCustom')}</button>
                     </div>
 
                     <!-- Custom Date Range Form (Hidden unless Custom is active) -->
@@ -1505,9 +1531,9 @@ async function renderDashboard(container) {
                     </div>
                 </div>
 
-                <!-- 4 Large Stat KPI Cards (Tracks Documents & Terms and Conditions Counts) -->
+                <!-- 3 Stat KPI Cards -->
                 <div class="row g-3 mb-4">
-                    <div class="col-sm-6 col-xl-3">
+                    <div class="col-md-4">
                         <div class="kpi-card">
                             <div class="d-flex align-items-start justify-content-between">
                                 <div>
@@ -1521,7 +1547,7 @@ async function renderDashboard(container) {
                             </div>
                         </div>
                     </div>
-                    <div class="col-sm-6 col-xl-3">
+                    <div class="col-md-4">
                         <div class="kpi-card">
                             <div class="d-flex align-items-start justify-content-between">
                                 <div>
@@ -1537,7 +1563,7 @@ async function renderDashboard(container) {
                             </div>
                         </div>
                     </div>
-                    <div class="col-sm-6 col-xl-3">
+                    <div class="col-md-4">
                         <div class="kpi-card">
                             <div class="d-flex align-items-start justify-content-between">
                                 <div>
@@ -1549,22 +1575,6 @@ async function renderDashboard(container) {
                                 </div>
                                 <div class="kpi-icon-box icon-green">
                                     <i class="fa-solid fa-circle-check"></i>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-sm-6 col-xl-3">
-                        <div class="kpi-card">
-                            <div class="d-flex align-items-start justify-content-between">
-                                <div>
-                                    <div class="kpi-label">${t('termsAcceptedCount') || 'TERMS ACCEPTED'}</div>
-                                    <div class="kpi-value text-primary" id="kpiTermsCount">100%</div>
-                                    <div class="small text-muted mt-1">
-                                        <i class="fa-solid fa-shield-halved text-success me-1"></i> IT Act Sec 10A verified
-                                    </div>
-                                </div>
-                                <div class="kpi-icon-box icon-blue">
-                                    <i class="fa-solid fa-file-contract"></i>
                                 </div>
                             </div>
                         </div>
@@ -1701,6 +1711,10 @@ async function renderDashboard(container) {
             if (dashPendingSubText) {
                 dashPendingSubText.innerHTML = `<strong>${pendingDocsCount}</strong> ${t('attentionSub')} <span class="badge bg-primary-subtle text-primary ms-1">${tfLabel}</span>`;
             }
+            const tsCounterEl = document.getElementById('dashTimestampCounter');
+            if (tsCounterEl) {
+                tsCounterEl.textContent = `${totalDocsCount} Document${totalDocsCount === 1 ? '' : 's'} (${tfLabel})`;
+            }
 
             // 3. Filter by sub-tab and search query for table display
             let displayDocs = timeframeDocs;
@@ -1807,15 +1821,12 @@ async function renderDashboard(container) {
             }).join('');
         };
 
-        // Bind Timeframe Buttons
-        document.querySelectorAll('.tf-btn').forEach(btn => {
-            btn.onclick = () => {
-                const tf = btn.dataset.tf;
+        // Bind Timestamp / Timeframe Select Dropdown
+        const tfSelect = document.getElementById('dashTimeframeSelect');
+        if (tfSelect) {
+            tfSelect.onchange = () => {
+                const tf = tfSelect.value;
                 activeTimeframe = tf;
-                document.querySelectorAll('.tf-btn').forEach(b => {
-                    b.className = (b === btn) ? 'btn btn-sm btn-pill tf-btn btn-primary' : 'btn btn-sm btn-pill tf-btn btn-outline-secondary';
-                });
-
                 const customBox = document.getElementById('dashCustomRangeBox');
                 if (customBox) {
                     if (tf === 'CUSTOM') {
@@ -1826,7 +1837,7 @@ async function renderDashboard(container) {
                 }
                 updateDashboardView();
             };
-        });
+        }
 
         // Bind Custom Date Apply
         const applyCustomBtn = document.getElementById('dashApplyCustomBtn');
@@ -2075,7 +2086,7 @@ async function renderDocuments(container, filterStatus = 'ALL') {
                                                     <div class="dropdown d-inline-block">
                                                         <button class="btn btn-link text-muted p-1" data-bs-toggle="dropdown"><i class="fa-solid fa-ellipsis-vertical"></i></button>
                                                         <ul class="dropdown-menu dropdown-menu-end shadow border-0" style="border-radius: 10px;">
-                                                            <li><a class="dropdown-item py-2 small" href="#/editor/${d.id}"><i class="fa-solid fa-file-pen me-2 text-primary"></i> Open in Document Editor</a></li>
+                                                            ${d.status === 'DRAFT' ? `<li><a class="dropdown-item py-2 small" href="#/editor/${d.id}"><i class="fa-solid fa-file-pen me-2 text-primary"></i> Open in Document Editor</a></li>` : ''}
                                                             <li><a class="dropdown-item py-2 small" href="#/documents/${d.id}"><i class="fa-solid fa-magnifying-glass me-2"></i> Inspect Audit Logs</a></li>
                                                             <li><a class="dropdown-item py-2 small" href="#/verify?hash=${d.finalHash || ''}"><i class="fa-solid fa-shield-halved me-2 text-success"></i> Verify Hash</a></li>
                                                         </ul>
@@ -2542,7 +2553,7 @@ async function renderDocumentDetails(container, id) {
                         <div class="text-muted small">Uploaded by <strong>${doc.ownerName}</strong> on ${new Date(doc.createdAt).toLocaleString('en-IN')}</div>
                     </div>
                     <div class="d-flex flex-wrap gap-2">
-                        <a href="#/editor/${doc.id}" class="btn btn-outline-primary btn-sm px-3"><i class="fa-solid fa-file-pen me-1"></i> ${doc.status === 'DRAFT' ? 'Open in Document Editor' : 'View / Revise in Editor'}</a>
+                        ${doc.status === 'DRAFT' ? `<a href="#/editor/${doc.id}" class="btn btn-outline-primary btn-sm px-3"><i class="fa-solid fa-file-pen me-1"></i> Open in Document Editor</a>` : ''}
                         ${doc.status === 'DRAFT' ? `<a href="#/send?documentId=${doc.id}" class="btn btn-primary btn-sm px-3"><i class="fa-solid fa-paper-plane me-1"></i> Send for Signature</a>` : ''}
                         ${doc.finalHash ? `<button type="button" onclick="window.downloadDoc('${doc.id}', true, 'SEALED_${doc.title.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf')" class="btn btn-success btn-sm px-3"><i class="fa-solid fa-file-shield me-1"></i> Download Sealed PDF</button>` : ''}
                         <button type="button" onclick="window.downloadDoc('${doc.id}', false, 'ORIGINAL_${doc.title.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf')" class="btn btn-outline-secondary btn-sm px-3"><i class="fa-solid fa-download me-1"></i> Original PDF</button>
@@ -2810,13 +2821,23 @@ async function renderSend(container, docId) {
                                             <option value="AADHAAR_ESIGN">Aadhaar e-Sign (UIDAI)</option>
                                         </select>
                                     </div>
-                                    <div class="col-md-3">
+                                    <div class="col-md-2">
                                         <div class="meta-box-label"><i class="fa-solid fa-layer-group"></i> Client Tier</div>
                                         <select class="form-select s-tier">
-                                            <option value="0" selected>Tier 0 (Standard Signer)</option>
-                                            <option value="1">Tier 1 (Internal Approver)</option>
-                                            <option value="2">Tier 2 (External Counterparty)</option>
-                                            <option value="3">Tier 3 (Executive Sign-Off)</option>
+                                            <option value="0" selected>Tier 0 (Standard)</option>
+                                            <option value="1">Tier 1 (Approver)</option>
+                                            <option value="2">Tier 2 (Counterparty)</option>
+                                            <option value="3">Tier 3 (Executive)</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-12 mt-2">
+                                        <div class="meta-box-label text-primary"><i class="fa-solid fa-signature"></i> Allowed Signature Mode</div>
+                                        <select class="form-select s-sig-mode">
+                                            <option value="ANY" selected>All Signature Modes (Draw, Type, Upload, Aadhaar)</option>
+                                            <option value="DRAWN">Draw Signature Only</option>
+                                            <option value="TYPED">Type Name Only</option>
+                                            <option value="UPLOADED">Upload Image Only</option>
+                                            <option value="AADHAAR_ESIGN">Aadhaar e-Sign Only</option>
                                         </select>
                                     </div>
                                 </div>
@@ -2987,10 +3008,20 @@ async function renderSend(container, docId) {
                         <div class="col-md-3">
                             <div class="meta-box-label"><i class="fa-solid fa-layer-group"></i> Client Tier</div>
                             <select class="form-select s-tier">
-                                <option value="0" selected>Tier 0 (Standard Signer)</option>
-                                <option value="1">Tier 1 (Internal Approver)</option>
-                                <option value="2">Tier 2 (External Counterparty)</option>
-                                <option value="3">Tier 3 (Executive Sign-Off)</option>
+                                <option value="0" selected>Tier 0 (Standard)</option>
+                                <option value="1">Tier 1 (Approver)</option>
+                                <option value="2">Tier 2 (Counterparty)</option>
+                                <option value="3">Tier 3 (Executive)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-12 mt-2">
+                            <div class="meta-box-label text-primary"><i class="fa-solid fa-signature"></i> Allowed Signature Mode</div>
+                            <select class="form-select s-sig-mode">
+                                <option value="ANY" selected>All Signature Modes (Draw, Type, Upload, Aadhaar)</option>
+                                <option value="DRAWN">Draw Signature Only</option>
+                                <option value="TYPED">Type Name Only</option>
+                                <option value="UPLOADED">Upload Image Only</option>
+                                <option value="AADHAAR_ESIGN">Aadhaar e-Sign Only</option>
                             </select>
                         </div>
                     </div>
@@ -3032,6 +3063,7 @@ async function renderSend(container, docId) {
                         phone: r.querySelector('.s-phone') ? r.querySelector('.s-phone').value.trim() : '',
                         deliveryChannel: r.querySelector('.s-channel') ? r.querySelector('.s-channel').value : 'EMAIL_AND_WHATSAPP',
                         verificationMethod: r.querySelector('.s-verif') ? r.querySelector('.s-verif').value : 'WHATSAPP_OTP',
+                        allowedSignatureType: r.querySelector('.s-sig-mode') ? r.querySelector('.s-sig-mode').value : 'ANY',
                         clientTier: r.querySelector('.s-tier') ? parseInt(r.querySelector('.s-tier').value, 10) : 0,
                         role: r.querySelector('.s-role').value,
                         order: idx + 1
@@ -3289,10 +3321,18 @@ async function renderSignerPage(container, token) {
             </div>
         `;
 
+        const allowedSigMode = (ctx.allowedSignatureType || 'ANY').toUpperCase();
+        const sigModeLabels = {
+            DRAWN: 'Draw Signature Only',
+            TYPED: 'Type Name Only',
+            UPLOADED: 'Upload Signature Image Only',
+            AADHAAR_ESIGN: 'Aadhaar e-Sign Only'
+        };
+
         // Canvas Setup
         const canvas = document.getElementById('signCanvas');
         const ctx2d = canvas.getContext('2d');
-        let currentMode = 'DRAWN';
+        let currentMode = allowedSigMode !== 'ANY' && sigModeLabels[allowedSigMode] ? allowedSigMode : 'DRAWN';
         let penColor = '#0f172a';
         let isDrawing = false;
         let lastX = 0, lastY = 0;
@@ -3302,7 +3342,8 @@ async function renderSignerPage(container, token) {
 
         function resize() {
             const rect = canvas.getBoundingClientRect();
-            canvas.width = rect.width * 2;
+            const w = rect.width || 400;
+            canvas.width = w * 2;
             canvas.height = 180 * 2;
             ctx2d.scale(2, 2);
             ctx2d.strokeStyle = penColor;
@@ -3311,6 +3352,34 @@ async function renderSignerPage(container, token) {
             ctx2d.lineJoin = 'round';
         }
         resize();
+
+        // Enforce sender-selected signature method restriction if configured
+        const applyAllowedSignatureMode = () => {
+            const tabContainer = document.getElementById('sigModeTab');
+            if (allowedSigMode !== 'ANY' && sigModeLabels[allowedSigMode]) {
+                const badgeEl = document.createElement('div');
+                badgeEl.className = 'alert alert-primary py-2 px-3 small mb-3 d-flex align-items-center';
+                badgeEl.innerHTML = `<i class="fa-solid fa-lock me-2"></i><span><strong>Sender Policy:</strong> Only <strong>${sigModeLabels[allowedSigMode]}</strong> is enabled for signing this document.</span>`;
+                tabContainer.parentElement.insertBefore(badgeEl, tabContainer);
+
+                document.querySelectorAll('#sigModeTab button').forEach(b => {
+                    const li = b.closest('li');
+                    if (b.dataset.mode === allowedSigMode) {
+                        b.classList.add('active');
+                        if (li) li.style.display = '';
+                    } else {
+                        b.classList.remove('active');
+                        if (li) li.style.display = 'none';
+                    }
+                });
+            }
+
+            document.getElementById('paneDrawn').style.display = currentMode === 'DRAWN' ? 'block' : 'none';
+            document.getElementById('paneTyped').style.display = currentMode === 'TYPED' ? 'block' : 'none';
+            document.getElementById('paneUploaded').style.display = currentMode === 'UPLOADED' ? 'block' : 'none';
+            document.getElementById('paneAadhaar').style.display = currentMode === 'AADHAAR_ESIGN' ? 'block' : 'none';
+        };
+        applyAllowedSignatureMode();
 
         function getPos(e) {
             const rect = canvas.getBoundingClientRect();
@@ -3359,6 +3428,7 @@ async function renderSignerPage(container, token) {
         // Mode Switching
         document.querySelectorAll('#sigModeTab button').forEach(b => {
             b.onclick = () => {
+                if (allowedSigMode !== 'ANY' && b.dataset.mode !== allowedSigMode) return;
                 document.querySelectorAll('#sigModeTab button').forEach(x => x.classList.remove('active'));
                 b.classList.add('active');
                 currentMode = b.dataset.mode;
@@ -3366,6 +3436,7 @@ async function renderSignerPage(container, token) {
                 document.getElementById('paneTyped').style.display = currentMode === 'TYPED' ? 'block' : 'none';
                 document.getElementById('paneUploaded').style.display = currentMode === 'UPLOADED' ? 'block' : 'none';
                 document.getElementById('paneAadhaar').style.display = currentMode === 'AADHAAR_ESIGN' ? 'block' : 'none';
+                if (currentMode === 'DRAWN') resize();
             };
         });
 

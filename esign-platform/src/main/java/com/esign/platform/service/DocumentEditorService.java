@@ -62,6 +62,10 @@ public class DocumentEditorService {
                 .orElseThrow(() -> new ResourceNotFoundException("Document not found"));
         verifyAccess(doc, user);
 
+        if (doc.getStatus() == Document.Status.COMPLETED) {
+            throw new IllegalStateException("Completed and sealed documents cannot be edited. Only Draft or New documents can be edited.");
+        }
+
         List<DocumentVersion> versions = versionRepository.findByDocumentOrderByVersionNumberDesc(doc);
 
         // If document was uploaded via regular upload without an initial DocumentVersion yet, create immutable v1 snapshot
@@ -359,6 +363,10 @@ public class DocumentEditorService {
         Document source = documentRepository.findById(sourceDocId)
                 .orElseThrow(() -> new ResourceNotFoundException("Document not found"));
         verifyAccess(source, user);
+
+        if (source.getStatus() == Document.Status.COMPLETED) {
+            throw new IllegalStateException("Completed and sealed documents cannot be edited. Only Draft or New documents can be edited.");
+        }
 
         Optional<DocumentVersion> latestOpt = versionRepository.findTopByDocumentOrderByVersionNumberDesc(source);
         File sourceFile = new File(latestOpt.map(DocumentVersion::getFilePath).orElse(source.getFilePath()));

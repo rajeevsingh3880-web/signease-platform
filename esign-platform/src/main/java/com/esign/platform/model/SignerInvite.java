@@ -76,6 +76,10 @@ public class SignerInvite {
     @Builder.Default
     private String verificationMethod = "WHATSAPP_OTP";
 
+    @Column(name = "allowed_signature_type")
+    @Builder.Default
+    private String allowedSignatureType = "ANY";
+
     @Column(name = "client_tier")
     @Builder.Default
     private Integer clientTier = 0;
