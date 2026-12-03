@@ -174,6 +174,11 @@ public class ApiDocumentController {
         resp.put("ownerName", doc.getUploadedBy().getFullName());
         resp.put("ownerEmail", doc.getUploadedBy().getEmail());
 
+        String currentEmail = authService.getCurrentUser()
+                .map(User::getEmail)
+                .map(String::trim)
+                .orElse("");
+
         resp.put("signers", signers.stream().map(s -> {
             Map<String, Object> sm = new HashMap<>();
             sm.put("id", s.getId());
@@ -183,7 +188,9 @@ public class ApiDocumentController {
             sm.put("status", s.getStatus().name());
             sm.put("signOrder", s.getSignOrder());
             sm.put("otpVerified", s.getOtpVerified());
-            sm.put("signingToken", s.getSigningToken());
+            if (!currentEmail.isBlank() && s.getSignerEmail() != null && currentEmail.equalsIgnoreCase(s.getSignerEmail().trim())) {
+                sm.put("signingToken", s.getSigningToken());
+            }
             sm.put("signedAt", s.getSignedAt() != null ? s.getSignedAt().toString() : "");
             sm.put("declinedAt", s.getDeclinedAt() != null ? s.getDeclinedAt().toString() : "");
             sm.put("declineReason", s.getDeclineReason() != null ? s.getDeclineReason() : "");

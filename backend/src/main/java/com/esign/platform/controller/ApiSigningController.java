@@ -62,7 +62,6 @@ public class ApiSigningController {
                     m.put("id", inv.getId());
                     m.put("name", inv.getSignerName());
                     m.put("email", inv.getSignerEmail());
-                    m.put("token", inv.getSigningToken());
                     return m;
                 }).toList();
 

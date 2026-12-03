@@ -2137,6 +2137,27 @@ async function renderReports(container) {
         let customStart = '';
         let customEnd = '';
 
+        const countRepForTf = (tf) => {
+            if (tf === 'ALL') return allDocs.length;
+            const nowTs = new Date();
+            return allDocs.filter(doc => {
+                const d = doc.createdAt ? new Date(doc.createdAt) : null;
+                if (!d || isNaN(d.getTime())) return false;
+                const ts = d.getTime();
+                if (tf === 'TODAY') return ts >= new Date(nowTs.getFullYear(), nowTs.getMonth(), nowTs.getDate()).getTime();
+                if (tf === '7DAYS') return ts >= nowTs.getTime() - (7 * 24 * 60 * 60 * 1000);
+                if (tf === '30DAYS') return ts >= nowTs.getTime() - (30 * 24 * 60 * 60 * 1000);
+                if (tf === 'THIS_MONTH') return ts >= new Date(nowTs.getFullYear(), nowTs.getMonth(), 1).getTime();
+                return true;
+            }).length;
+        };
+
+        const repCntAll = countRepForTf('ALL');
+        const repCntToday = countRepForTf('TODAY');
+        const repCnt7 = countRepForTf('7DAYS');
+        const repCnt30 = countRepForTf('30DAYS');
+        const repCntMonth = countRepForTf('THIS_MONTH');
+
         container.innerHTML = `
             <div class="container-fluid px-lg-4 py-4">
                 <!-- Header with Title & Export Action -->
@@ -2157,22 +2178,27 @@ async function renderReports(container) {
                     </div>
                 </div>
 
-                <!-- Timeframe & Status Filter Panel -->
+                <!-- Timestamp & Status Filter Panel -->
                 <div class="card border mb-4 shadow-sm" style="background: var(--bg-card); border-radius: var(--radius-md);">
                     <div class="card-body p-3">
                         <div class="row g-3 align-items-center">
-                            <!-- Timeframe Pills -->
+                            <!-- Timestamp Countable Dropdown -->
                             <div class="col-lg-7">
-                                <div class="d-flex align-items-center gap-1 flex-wrap">
-                                    <span class="small fw-bold text-muted text-uppercase me-2" style="font-size: 0.72rem; letter-spacing: 0.5px;">
-                                        <i class="fa-solid fa-clock-rotate-left text-primary me-1"></i> Timeframe:
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <label for="reportTimeframeSelect" class="small fw-bold text-muted text-uppercase mb-0" style="font-size: 0.72rem; letter-spacing: 0.5px;">
+                                        <i class="fa-solid fa-clock-rotate-left text-primary me-1"></i> Timestamp:
+                                    </label>
+                                    <select id="reportTimeframeSelect" class="form-select form-select-sm w-auto fw-semibold" style="min-width: 210px;">
+                                        <option value="ALL" selected>${t('timeframeAll')} (${repCntAll})</option>
+                                        <option value="TODAY">${t('timeframeToday')} (${repCntToday})</option>
+                                        <option value="7DAYS">${t('timeframeLast7Days')} (${repCnt7})</option>
+                                        <option value="30DAYS">${t('timeframeLast30Days')} (${repCnt30})</option>
+                                        <option value="THIS_MONTH">${t('timeframeThisMonth')} (${repCntMonth})</option>
+                                        <option value="CUSTOM">${t('timeframeCustom')}...</option>
+                                    </select>
+                                    <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-1" id="reportTimestampCounter">
+                                        ${repCntAll} Record${repCntAll === 1 ? '' : 's'}
                                     </span>
-                                    <button type="button" class="btn btn-sm btn-pill report-tf-btn btn-primary" data-tf="ALL">${t('timeframeAll')}</button>
-                                    <button type="button" class="btn btn-sm btn-pill report-tf-btn btn-outline-secondary" data-tf="TODAY">${t('timeframeToday')}</button>
-                                    <button type="button" class="btn btn-sm btn-pill report-tf-btn btn-outline-secondary" data-tf="7DAYS">${t('timeframeLast7Days')}</button>
-                                    <button type="button" class="btn btn-sm btn-pill report-tf-btn btn-outline-secondary" data-tf="30DAYS">${t('timeframeLast30Days')}</button>
-                                    <button type="button" class="btn btn-sm btn-pill report-tf-btn btn-outline-secondary" data-tf="THIS_MONTH">${t('timeframeThisMonth')}</button>
-                                    <button type="button" class="btn btn-sm btn-pill report-tf-btn btn-outline-secondary" data-tf="CUSTOM">${t('timeframeCustom')}</button>
                                 </div>
 
                                 <!-- Custom Date Range Inputs -->
@@ -2350,6 +2376,8 @@ async function renderReports(container) {
             if (repPagesEl) repPagesEl.textContent = totalPages;
             if (repBadge) repBadge.textContent = `${total} document${total === 1 ? '' : 's'} ready for export`;
             if (repFooter) repFooter.textContent = `Showing ${total} document record${total === 1 ? '' : 's'}`;
+            const repTsCounter = document.getElementById('reportTimestampCounter');
+            if (repTsCounter) repTsCounter.textContent = `${total} Record${total === 1 ? '' : 's'}`;
 
             const tbody = document.getElementById('reportTableBody');
             if (!tbody) return;
@@ -2477,14 +2505,11 @@ async function renderReports(container) {
         const exportBtn = document.getElementById('exportReportCsvBtn');
         if (exportBtn) exportBtn.onclick = exportCsvAction;
 
-        document.querySelectorAll('.report-tf-btn').forEach(btn => {
-            btn.onclick = () => {
-                const tf = btn.dataset.tf;
+        const repTfSelect = document.getElementById('reportTimeframeSelect');
+        if (repTfSelect) {
+            repTfSelect.onchange = () => {
+                const tf = repTfSelect.value;
                 activeTimeframe = tf;
-                document.querySelectorAll('.report-tf-btn').forEach(b => {
-                    b.className = (b === btn) ? 'btn btn-sm btn-pill report-tf-btn btn-primary' : 'btn btn-sm btn-pill report-tf-btn btn-outline-secondary';
-                });
-
                 const customBox = document.getElementById('reportCustomRangeBox');
                 if (customBox) {
                     if (tf === 'CUSTOM') {
@@ -2495,7 +2520,7 @@ async function renderReports(container) {
                 }
                 updateReportView();
             };
-        });
+        }
 
         const reportApplyCustomBtn = document.getElementById('reportApplyCustomBtn');
         if (reportApplyCustomBtn) {
@@ -2586,8 +2611,7 @@ async function renderDocumentDetails(container, id) {
                                     <th>Signer Name &amp; Email</th>
                                     <th>Status</th>
                                     <th>OTP Identity</th>
-                                    <th>Signed At</th>
-                                    <th class="text-end pe-3">Actions &amp; Signing Access</th>
+                                    <th class="pe-3">Signed At</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -2603,27 +2627,9 @@ async function renderDocumentDetails(container, id) {
                                             ${s.status === 'DECLINED' && s.declineReason ? `<div class="small text-danger mt-1" style="font-size:0.75rem;"><i class="fa-solid fa-comment-slash me-1"></i>${s.declineReason}</div>` : ''}
                                         </td>
                                         <td>${s.otpVerified ? '<span class="badge bg-success-subtle text-success"><i class="fa-solid fa-check me-1"></i> Verified</span>' : '<span class="badge bg-light text-muted">Pending</span>'}</td>
-                                        <td class="small text-muted">${s.signedAt ? new Date(s.signedAt).toLocaleString('en-IN') : '-'}</td>
-                                        <td class="text-end pe-3">
-                                            ${s.status !== 'SIGNED' ? `
-                                                <div class="btn-group btn-group-sm">
-                                                    <button type="button" class="btn btn-outline-secondary" onclick="window.copySignerLink('${s.signingToken}', event)" title="Copy direct signing link">
-                                                        <i class="fa-regular fa-copy me-1"></i> Copy Link
-                                                    </button>
-                                                    <button type="button" class="btn btn-outline-primary" onclick="window.resendInvite('${s.id}', event)" title="Resend email invite via Gmail">
-                                                        <i class="fa-solid fa-paper-plane me-1"></i> Email
-                                                    </button>
-                                                    <button type="button" class="btn btn-outline-success" onclick="window.sendWhatsAppInvite('${s.id}', '${s.phone || ''}', '${s.signingToken}', event)" title="Send/Resend invite via WhatsApp">
-                                                        <i class="fa-brands fa-whatsapp me-1"></i> WhatsApp
-                                                    </button>
-                                                    <a href="#/sign/${s.signingToken}" target="_blank" class="btn btn-primary" title="Open signing portal">
-                                                        <i class="fa-solid fa-arrow-up-right-from-square me-1"></i> Open
-                                                    </a>
-                                                </div>
-                                            ` : `<span class="badge bg-success-subtle text-success fs-6"><i class="fa-solid fa-circle-check me-1"></i> Executed</span>`}
-                                        </td>
+                                        <td class="small text-muted pe-3">${s.signedAt ? new Date(s.signedAt).toLocaleString('en-IN') : '-'}</td>
                                     </tr>
-                                `).join('') : `<tr><td colspan="6" class="text-center py-4 text-muted">No signers configured. Click "Send for Signature" to configure.</td></tr>`}
+                                `).join('') : `<tr><td colspan="5" class="text-center py-4 text-muted">No signers configured. Click "Send for Signature" to configure.</td></tr>`}
                             </tbody>
                         </table>
                     </div>
@@ -2641,10 +2647,7 @@ async function renderDocumentDetails(container, id) {
                                 <tr>
                                     <th class="ps-3">Timestamp (IST)</th>
                                     <th>Action</th>
-                                    <th>Details</th>
-                                    <th>IP Address</th>
-                                    <th>Previous Hash</th>
-                                    <th class="pe-3">Current Hash</th>
+                                    <th class="pe-3">Details</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -2652,12 +2655,9 @@ async function renderDocumentDetails(container, id) {
                                     <tr>
                                         <td class="ps-3 text-nowrap text-muted">${new Date(a.timestamp).toLocaleString('en-IN')}</td>
                                         <td><span class="badge bg-light text-dark">${a.action}</span></td>
-                                        <td class="text-break" style="font-family: sans-serif; max-width: 300px;">${a.details}</td>
-                                        <td class="text-muted">${a.ipAddress}</td>
-                                        <td class="text-muted">${a.prevHash ? a.prevHash.substring(0, 10) + '...' : '-'}</td>
-                                        <td class="pe-3 text-success fw-bold">${a.currentHash ? a.currentHash.substring(0, 10) + '...' : '-'}</td>
+                                        <td class="pe-3 text-break" style="font-family: sans-serif;">${a.details}</td>
                                     </tr>
-                                `).join('') : `<tr><td colspan="6" class="text-center py-3 text-muted">No audit events recorded yet.</td></tr>`}
+                                `).join('') : `<tr><td colspan="3" class="text-center py-3 text-muted">No audit events recorded yet.</td></tr>`}
                             </tbody>
                         </table>
                     </div>
@@ -3115,12 +3115,7 @@ async function renderSend(container, docId) {
                     signers: signers
                 });
 
-                let linksMsg = '';
-                if (res.signers && res.signers.length > 0) {
-                    linksMsg = res.signers.map(s => `\n• ${s.name} (${s.email}${s.phone ? ' / ' + s.phone : ''}):\n  Signing Link: ${window.location.origin}/#/sign/${s.token}${s.whatsappUrl ? '\n  WhatsApp Invite: ' + s.whatsappUrl : ''}`).join('\n');
-                }
-
-                alert('✅ Agreement Dispatched Successfully!\nSigning invitations dispatched to recipients via configured channels (Email / WhatsApp).' + (linksMsg ? '\n\nDirect Signing Links & WhatsApp Invites:\n' + linksMsg : ''));
+                alert('✅ Agreement Dispatched Successfully!\nSigning invitations have been dispatched directly to the recipients via the selected delivery channels (Email / WhatsApp).');
                 showToast('Agreement Dispatched Successfully! Invites sent.');
                 window.location.hash = `#/documents/${targetDocId}`;
             } catch (err) {
