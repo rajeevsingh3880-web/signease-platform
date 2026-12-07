@@ -2,24 +2,9 @@ import { api } from './api.js';
 import { t, getLang, setLang, supportedLanguages } from './i18n.js';
 import { renderDocumentEditor } from './editor.js';
 
-// Auto-initialize demo active session if none exists so user has full access
-if (!api.getToken() || !api.getUser()) {
-    const defaultUser = {
-        id: 1,
-        fullName: 'Rajesh Sharma',
-        email: 'rajesh.sharma@signease.io',
-        role: 'ADMIN',
-        organization: 'Admin Vault',
-        phone: '+91 98765 43210',
-        designation: 'Managing Director & Legal Counsel',
-        department: 'Executive Legal Affairs',
-        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=250&q=80',
-        signatureFont: 'Dancing Script',
-        signatureText: 'Rajesh Sharma',
-        token: 'demo-token-active'
-    };
-    api.setToken(defaultUser.token);
-    api.setUser(defaultUser);
+// Clear any legacy placeholder token so new visitors always land on the public Landing Page first
+if (api.getToken() === 'demo-token-active') {
+    api.clearToken();
 }
 
 // Application State
@@ -267,9 +252,18 @@ async function render() {
                         <div class="brand-icon"><i class="fa-solid fa-pen-nib"></i></div>
                         <span>Sign<span class="text-primary">Ease</span></span>
                     </a>
+
+                    ${(path === '' || path === '/') ? `
+                        <div class="se-landing-nav-links d-none d-lg-flex ms-4">
+                            <a class="se-landing-nav-link" href="javascript:void(0)" onclick="document.getElementById('landingSolutions')?.scrollIntoView({behavior:'smooth'})">Solutions</a>
+                            <a class="se-landing-nav-link" href="javascript:void(0)" onclick="document.getElementById('landingCapabilities')?.scrollIntoView({behavior:'smooth'})">Capabilities</a>
+                            <a class="se-landing-nav-link" href="javascript:void(0)" onclick="document.getElementById('landingSteps')?.scrollIntoView({behavior:'smooth'})">How It Works</a>
+                            <a class="se-landing-nav-link" href="javascript:void(0)" onclick="document.getElementById('landingPlans')?.scrollIntoView({behavior:'smooth'})">Plans</a>
+                        </div>
+                    ` : ''}
                 </div>
 
-                <!-- Right Actions: Language + Dark Mode + Profile (No New Envelope button) -->
+                <!-- Right Actions: Language + Dark Mode + Auth / Profile -->
                 <div class="d-flex align-items-center gap-2">
                     ${langSelectorHtml}
 
@@ -279,6 +273,11 @@ async function render() {
                     </button>
 
                     ${state.user ? `
+                        ${(path === '' || path === '/') ? `
+                            <a class="btn btn-pill btn-pill-primary btn-sm px-3" href="#/dashboard">
+                                <i class="fa-solid fa-chart-pie me-1"></i> ${t('dashboard')}
+                            </a>
+                        ` : ''}
                         <!-- User Profile Pill -->
                         <div class="dropdown">
                             <a class="nav-user-pill dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">
@@ -304,6 +303,7 @@ async function render() {
                             </ul>
                         </div>
                     ` : `
+                        <a class="btn btn-pill btn-pill-primary btn-sm px-3" href="#/register">Get Started</a>
                         <a class="btn btn-pill btn-pill-outline btn-sm px-3" href="#/login">${t('signIn')}</a>
                     `}
                 </div>
@@ -397,11 +397,7 @@ async function render() {
     }
 
     if (path === '' || path === '/') {
-        if (state.user) {
-            window.location.hash = '#/dashboard';
-        } else {
-            renderLanding(content);
-        }
+        renderLanding(content);
     } else if (path === 'login') {
         renderLogin(content);
     } else if (path === 'register') {
@@ -441,94 +437,354 @@ async function render() {
     }
 }
 
-// 1. Simple, Clean, Ordinary Landing Page
+// 1. Modern SignEase Landing Page (Blue Fintech Theme matching SignEase Palette)
 function renderLanding(container) {
-    container.innerHTML = `
-        <section class="hero-section text-center py-5">
-            <div class="container px-4 py-3">
-                <div class="badge bg-primary-subtle text-primary fw-semibold px-3 py-2 rounded-pill mb-3">
-                    ${t('heroBadge')}
-                </div>
-                <h1 class="display-5 fw-bold mb-3" style="letter-spacing: -0.5px;">
-                    ${t('heroTitle')}
-                </h1>
-                <p class="lead mb-4 mx-auto text-muted" style="max-width: 680px; font-size: 1.15rem;">
-                    ${t('heroSubtitle')}
-                </p>
-                <div class="d-flex flex-wrap justify-content-center gap-3 mb-5">
-                    <a href="#/register" class="btn btn-primary btn-lg px-4 shadow-sm">
-                        <i class="fa-solid fa-pen-nib me-2"></i> ${t('btnStartFree')}
-                    </a>
-                    <a href="#/login" class="btn btn-outline-secondary btn-lg px-4">
-                        <i class="fa-solid fa-right-to-bracket me-2"></i> ${t('signIn')}
-                    </a>
-                    <a href="#/templates" class="btn btn-outline-primary btn-lg px-4">
-                        <i class="fa-solid fa-layer-group me-2"></i> ${t('templates')}
-                    </a>
-                </div>
+    const primaryCtaHref = state.user ? '#/dashboard' : '#/register';
+    const primaryCtaText = state.user ? 'Go to Dashboard' : 'Try for Free';
+    const secondaryCtaHref = state.user ? '#/editor' : '#/login';
+    const secondaryCtaText = state.user ? 'Open Document Editor' : `${t('signIn')} →`;
 
-                <!-- 3 Simple Ordinary Steps -->
-                <div class="text-center mb-4">
-                    <h5 class="fw-bold text-muted text-uppercase small">${t('howItWorks')}</h5>
-                </div>
-                <div class="row g-4 justify-content-center text-start" style="max-width: 900px; margin: 0 auto;">
-                    <div class="col-md-4">
-                        <div class="step-card">
-                            <div class="step-number"><i class="fa-solid fa-file-arrow-up"></i></div>
-                            <h6 class="fw-bold mb-2">${t('step1Title')}</h6>
-                            <p class="text-muted small mb-0">${t('step1Desc')}</p>
+    const capabilities = [
+        {
+            id: 'flow',
+            label: 'Signing Flow & Policies',
+            icon: 'fa-solid fa-pen-to-square',
+            title: 'Choose the Signing Flow & Method',
+            desc: 'Set strict signature rules per recipient (Draw Only, Type Only, Image Upload, or Aadhaar e-Sign) and deliver seamlessly via Email or WhatsApp.'
+        },
+        {
+            id: 'editor',
+            label: 'Embedded DOCX & PDF Editor',
+            icon: 'fa-solid fa-file-pen',
+            title: 'Edit Word (DOCX) & PDF In-Browser',
+            desc: 'Open reusable templates or upload DOCX/PDF files directly inside SignEase Document Studio, track SHA-256 versions, and submit frozen copies for signing.'
+        },
+        {
+            id: 'otp',
+            label: 'Email & WhatsApp OTP',
+            icon: 'fa-brands fa-whatsapp',
+            title: 'Auto-Synced Multi-Channel Verification',
+            desc: 'Verify signer identities with 6-digit Email OTP, WhatsApp OTP, or UIDAI Aadhaar e-KYC before any electronic signature is applied.'
+        },
+        {
+            id: 'audit',
+            label: 'Decline & IT Act Compliance',
+            icon: 'fa-solid fa-shield-halved',
+            title: 'Tamper-Evident Seals & Decline Governance',
+            desc: 'Signers can execute or decline with recorded reasons. Completed agreements receive SHA-256 hashes and IT Act 2000 Section 10A completion certificates.'
+        }
+    ];
+
+    container.innerHTML = `
+        <!-- SECTION 1: HERO BANNER -->
+        <section class="se-hero-banner">
+            <div class="container px-4 py-2">
+                <div class="row align-items-center g-5">
+                    <div class="col-lg-6 text-start">
+                        <span class="badge bg-primary bg-opacity-25 text-info border border-info border-opacity-25 rounded-pill px-3 py-2 mb-3 fw-semibold" style="font-size:0.78rem;">
+                            <i class="fa-solid fa-shield-halved me-1"></i> IT Act 2000 &amp; Aadhaar e-Sign Compliant
+                        </span>
+                        <h1 class="se-hero-title mb-3">
+                            Sign Digitally,
+                            <span class="se-hero-accent">Trust Completely</span>
+                        </h1>
+                        <p class="se-hero-sub mb-4">
+                            Verify identities, edit DOCX and PDF contracts, send via Email &amp; WhatsApp, and manage trusted electronic signatures with legally backed Digital Certificates. All in one secure platform.
+                        </p>
+                        <div class="d-flex flex-wrap align-items-center gap-3 mb-4">
+                            <a href="${primaryCtaHref}" class="btn se-btn-primary-glow">
+                                ${primaryCtaText}
+                            </a>
+                            <a href="${secondaryCtaHref}" class="btn se-btn-glass">
+                                ${secondaryCtaText}
+                            </a>
+                        </div>
+                        <div class="small text-light opacity-75 d-flex flex-wrap align-items-center gap-2 pt-2">
+                            <span class="text-secondary fw-semibold">More from SignEase:</span>
+                            <a href="${state.user ? '#/editor' : '#/login'}" class="text-info text-decoration-none fw-semibold">DOCX &amp; PDF Editor</a>
+                            <span class="text-secondary">|</span>
+                            <a href="javascript:void(0)" onclick="document.getElementById('landingCapabilities')?.scrollIntoView({behavior:'smooth'})" class="text-info text-decoration-none fw-semibold">Aadhaar &amp; OTP Verification</a>
                         </div>
                     </div>
-                    <div class="col-md-4">
-                        <div class="step-card">
-                            <div class="step-number"><i class="fa-solid fa-user-plus"></i></div>
-                            <h6 class="fw-bold mb-2">${t('step2Title')}</h6>
-                            <p class="text-muted small mb-0">${t('step2Desc')}</p>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="step-card">
-                            <div class="step-number"><i class="fa-solid fa-file-circle-check"></i></div>
-                            <h6 class="fw-bold mb-2">${t('step3Title')}</h6>
-                            <p class="text-muted small mb-0">${t('step3Desc')}</p>
+
+                    <!-- Interactive Mobile Agreement Preview Mockup -->
+                    <div class="col-lg-6">
+                        <div class="se-phone-stage">
+                            <div class="se-phone-frame">
+                                <div class="se-phone-notch"></div>
+                                <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-2">
+                                    <span class="small fw-bold text-primary"><i class="fa-solid fa-file-contract me-1"></i> Partnership Agreement</span>
+                                    <span class="badge bg-primary-subtle text-primary" style="font-size:0.65rem;">IT Act Sec 10A</span>
+                                </div>
+                                <div class="d-flex align-items-center gap-2 mb-3">
+                                    <span class="badge rounded-circle bg-primary text-white p-2" style="width:28px;height:28px;font-size:0.68rem;">RS</span>
+                                    <span class="badge rounded-circle bg-info text-white p-2" style="width:28px;height:28px;font-size:0.68rem;">SJ</span>
+                                    <span class="small text-muted" style="font-size:0.72rem;">2 Signers • Verified OTP</span>
+                                </div>
+                                <div class="p-2 rounded bg-light border mb-3" style="font-size:0.66rem; color:#475569; line-height:1.45;">
+                                    <strong>MASTER PARTNERSHIP DEED</strong><br>
+                                    This agreement governs commercial collaboration, milestone approvals, confidentiality covenants, and electronic execution between all authorized signatories...
+                                    <div class="mt-2" style="height:6px;width:85%;background:#cbd5e1;border-radius:3px;"></div>
+                                    <div class="mt-1" style="height:6px;width:72%;background:#cbd5e1;border-radius:3px;"></div>
+                                    <div class="mt-1" style="height:6px;width:90%;background:#e2e8f0;border-radius:3px;"></div>
+                                </div>
+                                <div class="d-grid">
+                                    <a href="${state.user ? '#/send' : '#/login'}" class="btn btn-primary btn-sm rounded-pill fw-bold">
+                                        Continue to review
+                                    </a>
+                                </div>
+                            </div>
+
+                            <div class="se-floating-chip se-floating-chip-left d-none d-sm-block">
+                                <div class="fw-bold small mb-1">Rajesh S.</div>
+                                <span class="badge bg-primary text-white small">Draw Signature</span>
+                            </div>
+
+                            <div class="se-floating-chip se-floating-chip-right d-none d-sm-block">
+                                <div class="fw-bold small mb-1">Sarah J.</div>
+                                <span class="badge bg-info text-dark small">Aadhaar e-Sign</span>
+                            </div>
                         </div>
                     </div>
                 </div>
             </div>
         </section>
 
-        <!-- Clean, Ordinary Feature Highlights -->
-        <section class="py-5 border-bottom" style="background: var(--bg-card);">
-            <div class="container px-4" style="max-width: 900px;">
-                <div class="text-center mb-4">
-                    <h4 class="fw-bold">${t('whyChooseUs')}</h4>
+        <!-- SECTION 2: DIGITAL SIGNING FOR EVERY WAY YOU WORK -->
+        <section class="se-section-soft" id="landingSolutions">
+            <div class="container px-4">
+                <div class="row align-items-end g-4 mb-5">
+                    <div class="col-lg-6">
+                        <div class="se-eyebrow">DIGITAL SIGNING FOR ALL</div>
+                        <h2 class="se-section-heading mb-0">
+                            Digital Signing for <span class="text-primary d-block">Every Way You Work</span>
+                        </h2>
+                    </div>
+                    <div class="col-lg-6">
+                        <p class="text-muted mb-0" style="font-size: 1rem; line-height: 1.65;">
+                            Whether you're signing individually, editing templates with your team, or governing enterprise agreements across departments, SignEase simplifies your digital signing experience.
+                        </p>
+                    </div>
                 </div>
-                <div class="row g-3">
+
+                <div class="row g-4">
                     <div class="col-md-4">
-                        <div class="p-3 border rounded-3 h-100" style="background: var(--bg-subtle);">
-                            <i class="fa-solid fa-mobile-screen text-primary fs-3 mb-2"></i>
-                            <h6 class="fw-bold">${t('feature1Title')}</h6>
-                            <p class="text-muted small mb-0">${t('feature1Desc')}</p>
+                        <div class="se-work-grid-card se-work-card-1">
+                            <i class="fa-solid fa-mobile-screen-button se-work-bg-icon"></i>
+                            <div class="small fw-bold text-uppercase opacity-75 mb-1" style="letter-spacing:0.8px;">FOR INDIVIDUALS &amp; CLIENTS</div>
+                            <h4 class="fw-bold mb-2">Sign with Confidence, Anywhere</h4>
+                            <p class="small opacity-85 mb-0" style="line-height:1.55;">
+                                Review agreements on desktop or phone, verify via Email or WhatsApp OTP, draw or type your signature, or decline with full transparency.
+                            </p>
                         </div>
                     </div>
                     <div class="col-md-4">
-                        <div class="p-3 border rounded-3 h-100" style="background: var(--bg-subtle);">
-                            <i class="fa-solid fa-stamp text-success fs-3 mb-2"></i>
-                            <h6 class="fw-bold">${t('feature2Title')}</h6>
-                            <p class="text-muted small mb-0">${t('feature2Desc')}</p>
+                        <div class="se-work-grid-card se-work-card-2">
+                            <i class="fa-solid fa-file-pen se-work-bg-icon"></i>
+                            <div class="small fw-bold text-uppercase opacity-75 mb-1" style="letter-spacing:0.8px;">FOR TEAMS &amp; MANAGERS</div>
+                            <h4 class="fw-bold mb-2">Collaborate Better, Sign Faster</h4>
+                            <p class="small opacity-85 mb-0" style="line-height:1.55;">
+                                Customize Word (DOCX) and PDF contracts right in our Embedded Editor, manage timestamped reports, and dispatch links in one click.
+                            </p>
                         </div>
                     </div>
                     <div class="col-md-4">
-                        <div class="p-3 border rounded-3 h-100" style="background: var(--bg-subtle);">
-                            <i class="fa-solid fa-envelope-circle-check text-warning fs-3 mb-2"></i>
-                            <h6 class="fw-bold">${t('feature3Title')}</h6>
-                            <p class="text-muted small mb-0">${t('feature3Desc')}</p>
+                        <div class="se-work-grid-card se-work-card-3">
+                            <i class="fa-solid fa-building-shield se-work-bg-icon"></i>
+                            <div class="small fw-bold text-uppercase opacity-75 mb-1" style="letter-spacing:0.8px;">FOR ENTERPRISE</div>
+                            <h4 class="fw-bold mb-2">Digital Signing at Enterprise Scale</h4>
+                            <p class="small opacity-85 mb-0" style="line-height:1.55;">
+                                Multi-tier admin governance (Master, Company, Customer &amp; Client roles), SHA-256 immutable seals, and strict sender signature policies.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION 3: CAPABILITIES (DARK BLUE SHOWCASE) -->
+        <section class="se-capabilities-dark text-center" id="landingCapabilities">
+            <div class="container px-4">
+                <div class="se-eyebrow text-info">CAPABILITIES</div>
+                <h2 class="se-section-heading text-white mb-4">What Digital Signature Makes Possible</h2>
+
+                <div class="d-flex flex-wrap justify-content-center gap-2 mb-4" id="landingCapTabs">
+                    ${capabilities.map((cap, idx) => `
+                        <button type="button" class="se-cap-pill ${idx === 0 ? 'active' : ''}" data-cap-idx="${idx}">
+                            <i class="${cap.icon} me-1"></i> ${cap.label}
+                        </button>
+                    `).join('')}
+                </div>
+
+                <div class="se-cap-showcase-card text-start" id="landingCapCard">
+                    <div class="d-inline-flex align-items-center justify-content-center rounded-circle bg-primary-subtle text-primary mb-3" style="width: 52px; height: 52px; font-size: 1.35rem;" id="capCardIconWrap">
+                        <i class="${capabilities[0].icon}"></i>
+                    </div>
+                    <h4 class="fw-bold mb-2 pb-2 border-bottom" id="capCardTitle">${capabilities[0].title}</h4>
+                    <p class="text-muted mb-0" style="line-height: 1.6;" id="capCardDesc">${capabilities[0].desc}</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION 4: THREE SIMPLE STEPS TO A TRUSTED SIGNATURE -->
+        <section class="py-5 bg-card" id="landingSteps">
+            <div class="container px-4 py-3">
+                <div class="mb-4">
+                    <div class="se-eyebrow">GETTING STARTED</div>
+                    <h2 class="se-section-heading mb-0">Three Simple Steps to a <span class="text-primary">Trusted Signature</span></h2>
+                </div>
+
+                <div class="se-steps-wrapper">
+                    <div class="row g-0">
+                        <div class="col-md-4 se-step-col">
+                            <div>
+                                <span class="se-step-badge">Step 1</span>
+                                <h4 class="fw-bold mb-2">Prepare</h4>
+                                <p class="text-muted small mb-0" style="line-height:1.6;">
+                                    Upload a PDF/DOCX or pick a legal template, customize content in our Embedded Document Editor, and choose allowed signature modes.
+                                </p>
+                            </div>
+                            <div class="se-step-preview-box">
+                                <div class="d-flex align-items-center justify-content-between mb-2">
+                                    <span class="small fw-bold text-primary"><i class="fa-solid fa-pen-nib me-1"></i> Preparing Document...</span>
+                                    <span class="badge bg-primary-subtle text-primary small">v1 Draft</span>
+                                </div>
+                                <div class="progress" style="height: 6px;">
+                                    <div class="progress-bar bg-primary" style="width: 78%;"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-md-4 se-step-col">
+                            <div>
+                                <span class="se-step-badge">Step 2</span>
+                                <h4 class="fw-bold mb-2">Sign</h4>
+                                <p class="text-muted small mb-0" style="line-height:1.6;">
+                                    Receivers authenticate via WhatsApp OTP, Email OTP, or UIDAI Aadhaar e-Sign, then execute or decline directly in their browser.
+                                </p>
+                            </div>
+                            <div class="se-step-preview-box">
+                                <div class="d-flex justify-content-between small mb-2">
+                                    <span class="badge bg-primary-subtle text-primary">Draw</span>
+                                    <span class="badge bg-info-subtle text-info">Type</span>
+                                    <span class="badge bg-warning-subtle text-warning">Aadhaar</span>
+                                </div>
+                                <div class="btn btn-primary btn-sm w-100 rounded-pill fw-semibold">Verify OTP &amp; Execute</div>
+                            </div>
+                        </div>
+
+                        <div class="col-md-4 se-step-col">
+                            <div>
+                                <span class="se-step-badge">Step 3</span>
+                                <h4 class="fw-bold mb-2">Secure</h4>
+                                <p class="text-muted small mb-0" style="line-height:1.6;">
+                                    Once completed, the agreement is locked with SHA-256 hashes, an IT Act 2000 Audit Certificate, and downloadable CSV reports.
+                                </p>
+                            </div>
+                            <div class="se-step-preview-box text-center">
+                                <i class="fa-solid fa-circle-check text-success fs-3 mb-1"></i>
+                                <div class="fw-bold small">Document Completed &amp; Sealed</div>
+                                <div class="small text-muted" style="font-size:0.7rem;">SHA-256 Verified • Ready to Download</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION 5: CHOOSE HOW YOU SIGN WITH SIGNEASE -->
+        <section class="se-section-soft border-top" id="landingPlans">
+            <div class="container px-4">
+                <div class="text-center mb-4">
+                    <h2 class="se-section-heading mb-2"><span class="text-primary">Choose How You</span> Sign with SignEase</h2>
+                    <p class="text-muted small mb-4">Flexible digital signing access for individuals, growing teams, and enterprise organizations.</p>
+
+                    <div class="se-billing-toggle">
+                        <button type="button" class="btn btn-sm btn-pill btn-pill-primary px-3" id="planMonthlyBtn">Monthly</button>
+                        <button type="button" class="btn btn-sm btn-pill px-3 text-muted" id="planYearlyBtn">Yearly <span class="badge bg-primary-subtle text-primary ms-1">Save 20%</span></button>
+                    </div>
+                </div>
+
+                <div class="row g-4 justify-content-center" style="max-width: 920px; margin: 0 auto;">
+                    <div class="col-md-6">
+                        <div class="se-plan-card d-flex flex-column justify-content-between">
+                            <div>
+                                <div class="small fw-bold text-primary text-uppercase mb-2">STARTER PLAN</div>
+                                <h3 class="fw-bold mb-1">Free</h3>
+                                <p class="text-muted small mb-3">Try digital signing with DOCX/PDF editing and Email/WhatsApp OTP. No card required.</p>
+                                <div class="se-plan-features-box">
+                                    <div class="small mb-2"><i class="fa-solid fa-circle-check text-primary me-2"></i> Upload &amp; Send Agreements</div>
+                                    <div class="small mb-2"><i class="fa-solid fa-circle-check text-primary me-2"></i> Embedded DOCX &amp; PDF Editor</div>
+                                    <div class="small mb-2"><i class="fa-solid fa-circle-check text-primary me-2"></i> Reusable Legal Templates</div>
+                                    <div class="small mb-0"><i class="fa-solid fa-circle-check text-primary me-2"></i> Email &amp; WhatsApp OTP Verification</div>
+                                </div>
+                            </div>
+                            <div class="mt-4">
+                                <a href="${state.user ? '#/dashboard' : '#/register'}" class="btn btn-pill btn-pill-outline w-100 justify-content-center py-2">
+                                    ${state.user ? 'Open Dashboard' : 'Create Free Account'}
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <div class="se-plan-card border-primary d-flex flex-column justify-content-between">
+                            <div>
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <span class="small fw-bold text-primary text-uppercase">ENTERPRISE B2B SUITE</span>
+                                    <span class="badge bg-primary text-white rounded-pill small">Full Suite</span>
+                                </div>
+                                <h3 class="fw-bold mb-1" id="enterprisePriceText">₹799 <span class="fs-6 fw-normal text-muted">/ month</span></h3>
+                                <p class="text-muted small mb-3">For organizations managing 4-tier admin roles, Aadhaar e-Sign, and compliance reporting.</p>
+                                <div class="se-plan-features-box">
+                                    <div class="small mb-2"><i class="fa-solid fa-circle-check text-primary me-2"></i> Master, Company, Customer &amp; Client Roles</div>
+                                    <div class="small mb-2"><i class="fa-solid fa-circle-check text-primary me-2"></i> Sender Signature Mode Controls</div>
+                                    <div class="small mb-2"><i class="fa-solid fa-circle-check text-primary me-2"></i> Aadhaar e-Sign &amp; SHA-256 Completion Seals</div>
+                                    <div class="small mb-0"><i class="fa-solid fa-circle-check text-primary me-2"></i> Timestamp Analytics &amp; CSV Reports</div>
+                                </div>
+                            </div>
+                            <div class="mt-4">
+                                <a href="${state.user ? '#/dashboard' : '#/login'}" class="btn btn-pill btn-pill-primary w-100 justify-content-center py-2 shadow-sm">
+                                    ${state.user ? 'Manage Workspace' : 'Sign In to Workspace'}
+                                </a>
+                            </div>
                         </div>
                     </div>
                 </div>
             </div>
         </section>
     `;
+
+    // Interactive Capabilities Switcher
+    document.querySelectorAll('#landingCapTabs .se-cap-pill').forEach(btn => {
+        btn.onclick = () => {
+            const idx = parseInt(btn.dataset.capIdx, 10);
+            const cap = capabilities[idx];
+            if (!cap) return;
+            document.querySelectorAll('#landingCapTabs .se-cap-pill').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            document.getElementById('capCardIconWrap').innerHTML = `<i class="${cap.icon}"></i>`;
+            document.getElementById('capCardTitle').textContent = cap.title;
+            document.getElementById('capCardDesc').textContent = cap.desc;
+        };
+    });
+
+    // Interactive Billing Toggle
+    const monthlyBtn = document.getElementById('planMonthlyBtn');
+    const yearlyBtn = document.getElementById('planYearlyBtn');
+    const priceText = document.getElementById('enterprisePriceText');
+    if (monthlyBtn && yearlyBtn && priceText) {
+        monthlyBtn.onclick = () => {
+            monthlyBtn.className = 'btn btn-sm btn-pill btn-pill-primary px-3';
+            yearlyBtn.className = 'btn btn-sm btn-pill px-3 text-muted';
+            priceText.innerHTML = '₹799 <span class="fs-6 fw-normal text-muted">/ month</span>';
+        };
+        yearlyBtn.onclick = () => {
+            yearlyBtn.className = 'btn btn-sm btn-pill btn-pill-primary px-3';
+            monthlyBtn.className = 'btn btn-sm btn-pill px-3 text-muted';
+            priceText.innerHTML = '₹639 <span class="fs-6 fw-normal text-muted">/ month (billed yearly)</span>';
+        };
+    }
 }
 
 // 2. Simple, Clean, Ordinary Login Page (Full Dark & Light Mode Support)
