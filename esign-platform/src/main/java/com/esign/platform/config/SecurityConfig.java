@@ -99,6 +99,7 @@ public class SecurityConfig {
                         // 2. Public REST APIs & Download Links
                         .requestMatchers(
                                 "/api/v1/auth/**",
+                                "/api/v1/public/**",
                                 "/api/v1/signing/**",
                                 "/api/v1/verify/**",
                                 "/api/v1/documents/*/download",

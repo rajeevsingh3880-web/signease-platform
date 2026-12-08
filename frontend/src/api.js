@@ -358,6 +358,21 @@ export const api = {
         link.click();
         link.remove();
         setTimeout(() => window.URL.revokeObjectURL(blobUrl), 10000);
+    },
+
+    // Public Contact & AI Guider Endpoints
+    submitContactForm(data) {
+        return this.request('/public/contact', {
+            method: 'POST',
+            body: JSON.stringify(data)
+        });
+    },
+
+    askAiGuider(question, currentRoute = '/') {
+        return this.request('/public/ai-guide', {
+            method: 'POST',
+            body: JSON.stringify({ question, currentRoute })
+        });
     }
 };
 

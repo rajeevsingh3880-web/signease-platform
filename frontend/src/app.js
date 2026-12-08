@@ -1,6 +1,7 @@
 import { api } from './api.js';
 import { t, getLang, setLang, supportedLanguages } from './i18n.js';
 import { renderDocumentEditor } from './editor.js';
+import { initAiGuider } from './ai-guider.js';
 
 // Clear any legacy placeholder token so new visitors always land on the public Landing Page first
 if (api.getToken() === 'demo-token-active') {
@@ -257,8 +258,10 @@ async function render() {
                         <div class="se-landing-nav-links d-none d-lg-flex ms-4">
                             <a class="se-landing-nav-link" href="javascript:void(0)" onclick="document.getElementById('landingSolutions')?.scrollIntoView({behavior:'smooth'})">Solutions</a>
                             <a class="se-landing-nav-link" href="javascript:void(0)" onclick="document.getElementById('landingCapabilities')?.scrollIntoView({behavior:'smooth'})">Capabilities</a>
-                            <a class="se-landing-nav-link" href="javascript:void(0)" onclick="document.getElementById('landingSteps')?.scrollIntoView({behavior:'smooth'})">How It Works</a>
+                            <a class="se-landing-nav-link" href="javascript:void(0)" onclick="document.getElementById('landingTrust')?.scrollIntoView({behavior:'smooth'})">Trust &amp; Security</a>
+                            <a class="se-landing-nav-link" href="javascript:void(0)" onclick="document.getElementById('landingAbout')?.scrollIntoView({behavior:'smooth'})">About</a>
                             <a class="se-landing-nav-link" href="javascript:void(0)" onclick="document.getElementById('landingPlans')?.scrollIntoView({behavior:'smooth'})">Plans</a>
+                            <a class="se-landing-nav-link" href="javascript:void(0)" onclick="document.getElementById('landingContact')?.scrollIntoView({behavior:'smooth'})">Contact</a>
                         </div>
                     ` : ''}
                 </div>
@@ -753,6 +756,471 @@ function renderLanding(container) {
                 </div>
             </div>
         </section>
+
+        <!-- SECTION 6: TRUST & SECURITY (BLUE FINTECH ADAPTATION) -->
+        <section class="py-5 border-top" id="landingTrust">
+            <div class="container px-4 py-3">
+                <div class="text-center mb-4">
+                    <div class="se-section-eyebrow">TRUST, COMPLIANCE &amp; SECURITY</div>
+                    <h2 class="se-section-heading mb-3">Enterprise Security Built into Every Signature</h2>
+                    <p class="text-muted mx-auto mb-4" style="max-width:680px;">
+                        SignEase protects every document from creation to archival with Indian IT Act 2000 alignment, cryptographic SHA-256 integrity, and multi-channel identity authentication.
+                    </p>
+                </div>
+
+                <!-- Compliance Pill Strip -->
+                <div class="se-trust-badges-strip mb-5">
+                    <div class="se-trust-badge-tile"><i class="fa-solid fa-scale-balanced text-primary"></i> IT Act 2000 (Sec 3A, 5, 10A)</div>
+                    <div class="se-trust-badge-tile"><i class="fa-solid fa-id-card text-primary"></i> UIDAI Aadhaar e-KYC Flow</div>
+                    <div class="se-trust-badge-tile"><i class="fa-solid fa-fingerprint text-primary"></i> SHA-256 Completion Seals</div>
+                    <div class="se-trust-badge-tile"><i class="fa-solid fa-lock text-primary"></i> HTTPS / TLS 1.3 Encrypted</div>
+                    <div class="se-trust-badge-tile"><i class="fa-solid fa-users-gear text-primary"></i> 4-Tier RBAC Governance</div>
+                    <div class="se-trust-badge-tile"><i class="fa-solid fa-clock-rotate-left text-primary"></i> Immutable Audit Certificates</div>
+                </div>
+
+                <!-- "More Than a Claim - Trust You Can Verify" Banner -->
+                <div class="se-verify-claim-banner mb-5">
+                    <div class="row g-0 align-items-center">
+                        <div class="col-lg-7 p-4 p-lg-5">
+                            <span class="badge bg-primary bg-opacity-25 text-info border border-info border-opacity-25 rounded-pill px-3 py-1 mb-3">
+                                <i class="fa-solid fa-shield-halved me-1"></i> Cryptographic Verification
+                            </span>
+                            <h2 class="fw-bold mb-3" style="font-size:clamp(1.7rem, 3vw, 2.4rem);">
+                                More Than a Claim — <span class="text-info">Trust You Can Verify</span>
+                            </h2>
+                            <p class="text-white-50 mb-4" style="line-height:1.7;">
+                                Every sealed PDF carries a deterministic SHA-256 hash and an embedded Completion Audit Certificate generated via Apache PDFBox. Even a 1-byte post-signing edit invalidates verification immediately.
+                            </p>
+                            <div class="d-flex flex-wrap gap-3">
+                                <a href="#/verify" class="btn btn-pill btn-pill-primary shadow-sm">
+                                    <i class="fa-solid fa-magnifying-glass-chart me-1"></i> Verify a Document Hash
+                                </a>
+                                <a href="#/terms" class="btn btn-pill btn-pill-glass">
+                                    Legal &amp; IT Act Standards →
+                                </a>
+                            </div>
+                        </div>
+                        <div class="col-lg-5 p-4 p-lg-5">
+                            <div class="p-4 rounded-4" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16);">
+                                <div class="d-flex align-items-center justify-content-between mb-3">
+                                    <span class="small fw-bold text-info"><i class="fa-solid fa-certificate me-2"></i>VERIFICATION SNAPSHOT</span>
+                                    <span class="badge bg-success rounded-pill">VALID SEAL</span>
+                                </div>
+                                <div class="small text-white-50 mb-1">Algorithm</div>
+                                <div class="fw-semibold mb-3 font-monospace small">SHA-256 + PDFBox Stamp</div>
+                                <div class="small text-white-50 mb-1">Identity Checks</div>
+                                <div class="fw-semibold mb-3 small">Email OTP • WhatsApp OTP • Aadhaar e-Sign</div>
+                                <div class="small text-white-50 mb-1">Completed Doc Protection</div>
+                                <div class="fw-semibold small text-info">Read-Only Lock (Clone as Draft for edits)</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="se-verify-claim-footer d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2">
+                        <div class="small text-white-50">
+                            <i class="fa-solid fa-circle-check text-info me-2"></i>
+                            We operate end-to-end encrypted signing infrastructure with verifiable SHA-256 document hashes and strict sender-receiver isolation.
+                        </div>
+                        <span class="badge bg-light text-dark rounded-pill px-3 py-1 fw-bold">100% Tamper-Evident</span>
+                    </div>
+                </div>
+
+                <!-- 4 Core Security Pillars -->
+                <div class="row g-4 mb-5">
+                    <div class="col-md-6 col-lg-3">
+                        <div class="se-security-pillar-card">
+                            <div class="se-cap-icon mb-3" style="width:44px; height:44px; font-size:1.15rem;"><i class="fa-solid fa-file-shield"></i></div>
+                            <h6 class="fw-bold mb-2">Sender-Receiver Isolation</h6>
+                            <p class="text-muted small mb-0">Only the designated receiver can open and execute the signing link—preventing senders from signing on a recipient's behalf.</p>
+                        </div>
+                    </div>
+                    <div class="col-md-6 col-lg-3">
+                        <div class="se-security-pillar-card">
+                            <div class="se-cap-icon mb-3" style="width:44px; height:44px; font-size:1.15rem;"><i class="fa-solid fa-mobile-screen-button"></i></div>
+                            <h6 class="fw-bold mb-2">Channel-Verified OTP</h6>
+                            <p class="text-muted small mb-0">Time-bound OTP verification across Email, WhatsApp, or UIDAI Aadhaar e-Sign ensures real signer consent before sealing.</p>
+                        </div>
+                    </div>
+                    <div class="col-md-6 col-lg-3">
+                        <div class="se-security-pillar-card">
+                            <div class="se-cap-icon mb-3" style="width:44px; height:44px; font-size:1.15rem;"><i class="fa-solid fa-user-lock"></i></div>
+                            <h6 class="fw-bold mb-2">4-Tier Role Access</h6>
+                            <p class="text-muted small mb-0">Master Admin, Company Admin, Customer, and Client tiers strictly scope document visibility, edits, and reports.</p>
+                        </div>
+                    </div>
+                    <div class="col-md-6 col-lg-3">
+                        <div class="se-security-pillar-card">
+                            <div class="se-cap-icon mb-3" style="width:44px; height:44px; font-size:1.15rem;"><i class="fa-solid fa-database"></i></div>
+                            <h6 class="fw-bold mb-2">Cloud Postgres Persistence</h6>
+                            <p class="text-muted small mb-0">Hosted on resilient Serverless Neon PostgreSQL with encrypted TLS transport, automated versioning, and CSV audit exports.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- "Trust That Continues" Connected Network Map -->
+                <div class="se-trust-map-card">
+                    <div class="text-center mb-4">
+                        <h2 class="se-section-heading mb-2"><span class="text-primary">Trust</span> That Continues</h2>
+                        <p class="text-muted mx-auto mb-0" style="max-width:660px; font-size:0.95rem;">
+                            A trusted digital identity goes beyond a single agreement. SignEase connects senders, teams, and signers across regions and 10 Indian languages on one verifiable platform.
+                        </p>
+                    </div>
+
+                    <div class="se-map-stage">
+                        <svg class="se-map-svg" viewBox="0 0 1000 470" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                            <!-- Simplified Vector Continents Silhouette -->
+                            <path class="se-map-continent" d="M85,95 L220,70 L285,115 L255,190 L195,215 L155,245 L115,210 L75,155 Z"/>
+                            <path class="se-map-continent" d="M235,255 L295,260 L335,325 L300,415 L255,435 L235,365 L220,295 Z"/>
+                            <path class="se-map-continent" d="M445,85 L540,75 L560,145 L510,165 L455,155 L440,120 Z"/>
+                            <path class="se-map-continent" d="M455,185 L545,185 L585,255 L555,355 L495,380 L455,300 L435,235 Z"/>
+                            <path class="se-map-continent" d="M555,80 L835,70 L895,145 L845,235 L765,265 L695,275 L645,225 L575,185 Z"/>
+                            <path class="se-map-continent" d="M785,315 L885,320 L905,395 L830,415 L775,375 Z"/>
+                            <!-- Animated Dashed Blue Connection Arcs (originating around India hub 685,220) -->
+                            <path class="se-map-arc" d="M685,220 Q590,150 490,125"/>
+                            <path class="se-map-arc" d="M685,220 Q630,195 585,205"/>
+                            <path class="se-map-arc" d="M685,220 Q745,245 785,285"/>
+                            <path class="se-map-arc" d="M685,220 Q785,165 860,155"/>
+                            <path class="se-map-arc" d="M685,220 Q795,275 845,360"/>
+                            <path class="se-map-arc" d="M490,125 Q335,95 190,155"/>
+                            <path class="se-map-arc" d="M190,155 Q245,235 285,335"/>
+                            <path class="se-map-arc" d="M490,125 Q475,245 520,335"/>
+                        </svg>
+
+                        <!-- Region Markers -->
+                        <div class="se-map-node-dot" style="left:19%; top:33%;"></div>
+                        <div class="se-map-node-label" style="left:19%; top:33%;">United States</div>
+
+                        <div class="se-map-node-dot" style="left:28.5%; top:71%;"></div>
+                        <div class="se-map-node-label" style="left:28.5%; top:71%;">Brazil</div>
+
+                        <div class="se-map-node-dot" style="left:49%; top:26.5%;"></div>
+                        <div class="se-map-node-label" style="left:49%; top:26.5%;">United Kingdom &amp; EU</div>
+
+                        <div class="se-map-node-dot" style="left:58.5%; top:43.5%;"></div>
+                        <div class="se-map-node-label" style="left:58.5%; top:43.5%;">UAE / Middle East</div>
+
+                        <div class="se-map-node-dot" style="left:52%; top:71%;"></div>
+                        <div class="se-map-node-label" style="left:52%; top:71%;">South Africa</div>
+
+                        <div class="se-map-node-dot" style="left:68.5%; top:46.8%; background:#1d4ed8; width:14px; height:14px;"></div>
+                        <div class="se-map-node-label border-primary text-primary" style="left:68.5%; top:46.8%;">India Hub (IT Act 2000)</div>
+
+                        <div class="se-map-node-dot" style="left:78.5%; top:60.5%;"></div>
+                        <div class="se-map-node-label" style="left:78.5%; top:60.5%;">Singapore</div>
+
+                        <div class="se-map-node-dot" style="left:86%; top:33%;"></div>
+                        <div class="se-map-node-label" style="left:86%; top:33%;">Japan</div>
+
+                        <div class="se-map-node-dot" style="left:84.5%; top:76.5%;"></div>
+                        <div class="se-map-node-label" style="left:84.5%; top:76.5%;">Australia</div>
+                    </div>
+
+                    <div class="text-center mt-3">
+                        <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-2">
+                            <i class="fa-solid fa-language me-1"></i> Full Multi-Language UI: English, Hindi, Marathi, Tamil, Telugu, Gujarati, Bengali, Kannada, Malayalam &amp; Punjabi
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION 7: ABOUT SIGNEASE -->
+        <section class="se-section-soft border-top" id="landingAbout">
+            <div class="container px-4 py-3">
+                <div class="row g-4 align-items-center">
+                    <div class="col-lg-6">
+                        <div class="se-section-eyebrow">ABOUT SIGNEASE</div>
+                        <h2 class="se-section-heading mb-3">Built to Make Legal Digital Signing Simple, Fast &amp; Verifiable</h2>
+                        <p class="text-muted mb-3" style="line-height:1.75;">
+                            SignEase was engineered as an end-to-end enterprise digital signature and document workflow platform—combining an interactive DOCX &amp; PDF editor, multi-channel recipient OTP verification, and legally auditable SHA-256 sealing in one unified workspace.
+                        </p>
+                        <p class="text-muted mb-4" style="line-height:1.75;">
+                            Whether you are an individual drafting an NDA, an HR team issuing employment offer letters, or a multi-branch company governed by strict admin hierarchies, SignEase removes paperwork bottlenecks without compromising compliance or receiver control.
+                        </p>
+                        <div class="d-flex flex-wrap gap-2">
+                            <a href="${primaryCtaHref}" class="btn btn-pill btn-pill-primary">${primaryCtaText}</a>
+                            <button type="button" class="btn btn-pill btn-pill-outline" onclick="document.getElementById('landingContact')?.scrollIntoView({behavior:'smooth'})">
+                                Talk to Our Team
+                            </button>
+                        </div>
+                    </div>
+                    <div class="col-lg-6">
+                        <div class="se-about-card">
+                            <div class="row g-3">
+                                <div class="col-6">
+                                    <div class="se-about-stat">
+                                        <div class="h3 fw-bold text-primary mb-1">4 Tiers</div>
+                                        <div class="small fw-semibold">RBAC Governance</div>
+                                        <div class="text-muted" style="font-size:0.75rem;">Master, Company, Customer &amp; Client</div>
+                                    </div>
+                                </div>
+                                <div class="col-6">
+                                    <div class="se-about-stat">
+                                        <div class="h3 fw-bold text-primary mb-1">3 Modes</div>
+                                        <div class="small fw-semibold">OTP &amp; KYC Sign</div>
+                                        <div class="text-muted" style="font-size:0.75rem;">Email, WhatsApp &amp; Aadhaar e-Sign</div>
+                                    </div>
+                                </div>
+                                <div class="col-6">
+                                    <div class="se-about-stat">
+                                        <div class="h3 fw-bold text-primary mb-1">SHA-256</div>
+                                        <div class="small fw-semibold">PDFBox Sealing</div>
+                                        <div class="text-muted" style="font-size:0.75rem;">Tamper-evident Audit Certificates</div>
+                                    </div>
+                                </div>
+                                <div class="col-6">
+                                    <div class="se-about-stat">
+                                        <div class="h3 fw-bold text-primary mb-1">10 Langs</div>
+                                        <div class="small fw-semibold">Regional Access</div>
+                                        <div class="text-muted" style="font-size:0.75rem;">English + 9 Indian languages</div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="mt-3 pt-3 border-top d-flex align-items-center justify-content-between small text-muted">
+                                <span><i class="fa-solid fa-server text-primary me-2"></i>Spring Boot 3 • Neon PostgreSQL • PDFBox</span>
+                                <span class="fw-semibold text-primary">Production Live</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION 8: INTERACTIVE AI GUIDER BANNER -->
+        <section class="py-5 border-top" id="landingAiGuider">
+            <div class="container px-4">
+                <div class="se-ai-showcase-card">
+                    <div class="row g-4 align-items-center">
+                        <div class="col-lg-7">
+                            <span class="badge bg-primary text-white rounded-pill px-3 py-1 mb-3">
+                                <i class="fa-solid fa-wand-magic-sparkles me-1"></i> Built-In Website Assistant
+                            </span>
+                            <h2 class="fw-bold mb-2">Have Questions? Ask the <span class="text-info">SignEase AI Guider</span></h2>
+                            <p class="text-white-50 mb-4" style="line-height:1.7;">
+                                Get instant step-by-step guidance on uploading PDFs, editing DOCX files, configuring OTP/Aadhaar verification, checking legal compliance, or navigating your workspace—right inside the site.
+                            </p>
+                            <button type="button" class="btn btn-pill btn-pill-primary shadow" onclick="window.openSignEaseAiGuider && window.openSignEaseAiGuider()">
+                                <i class="fa-solid fa-comments me-1"></i> Chat with AI Guider Now
+                            </button>
+                        </div>
+                        <div class="col-lg-5">
+                            <div class="p-3 rounded-4" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.16);">
+                                <div class="small fw-bold text-info mb-2">Popular Questions to Try:</div>
+                                <div class="d-grid gap-2">
+                                    <button type="button" class="btn btn-sm btn-outline-light text-start rounded-pill px-3" onclick="window.openSignEaseAiGuider && window.openSignEaseAiGuider('How do I get started with SignEase?')">
+                                        <i class="fa-regular fa-circle-question me-2 text-info"></i>How do I get started with SignEase?
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-light text-start rounded-pill px-3" onclick="window.openSignEaseAiGuider && window.openSignEaseAiGuider('How does the DOCX & PDF Editor work?')">
+                                        <i class="fa-regular fa-circle-question me-2 text-info"></i>How does the DOCX &amp; PDF Editor work?
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-light text-start rounded-pill px-3" onclick="window.openSignEaseAiGuider && window.openSignEaseAiGuider('Is SignEase legally valid under IT Act 2000?')">
+                                        <i class="fa-regular fa-circle-question me-2 text-info"></i>Is SignEase legally valid under IT Act 2000?
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION 9: FREQUENTLY ASKED QUESTIONS -->
+        <section class="se-section-soft border-top" id="landingFaq">
+            <div class="container px-4 py-2" style="max-width: 880px;">
+                <div class="text-center mb-4">
+                    <div class="se-section-eyebrow">FAQ</div>
+                    <h2 class="se-section-heading mb-2">Frequently Asked Questions</h2>
+                    <p class="text-muted small">Quick answers about compliance, editing, and document workflows.</p>
+                </div>
+
+                <div class="accordion" id="landingFaqAccordion">
+                    <div class="accordion-item se-faq-item">
+                        <h2 class="accordion-header">
+                            <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#faq1">
+                                Are documents signed on SignEase legally valid in India?
+                            </button>
+                        </h2>
+                        <div id="faq1" class="accordion-collapse collapse show" data-bs-parent="#landingFaqAccordion">
+                            <div class="accordion-body text-muted small" style="line-height:1.7;">
+                                Yes. SignEase aligns with Sections 3A, 5, and 10A of the Information Technology Act, 2000. Each signed PDF receives a tamper-evident SHA-256 hash and an Audit Certificate containing timestamps, verification method, and signer identity records.
+                            </div>
+                        </div>
+                    </div>
+                    <div class="accordion-item se-faq-item">
+                        <h2 class="accordion-header">
+                            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faq2">
+                                Can I edit Word (.docx) or PDF agreements before sending?
+                            </button>
+                        </h2>
+                        <div id="faq2" class="accordion-collapse collapse" data-bs-parent="#landingFaqAccordion">
+                            <div class="accordion-body text-muted small" style="line-height:1.7;">
+                                Yes! SignEase features an embedded DOCX &amp; PDF Document Editor with text insertion, annotations, highlighting, page management, and version snapshots. Once a document is completed and sealed, you can click "Clone as Draft" to start a fresh revision safely.
+                            </div>
+                        </div>
+                    </div>
+                    <div class="accordion-item se-faq-item">
+                        <h2 class="accordion-header">
+                            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faq3">
+                                Can a sender sign on behalf of the receiver?
+                            </button>
+                        </h2>
+                        <div id="faq3" class="accordion-collapse collapse" data-bs-parent="#landingFaqAccordion">
+                            <div class="accordion-body text-muted small" style="line-height:1.7;">
+                                No. For strict audit integrity, signing links and OTP authentication are restricted solely to the designated recipient. Senders can track status, download completed agreements, or inspect Timestamp Reports, while receivers execute or decline with a reason.
+                            </div>
+                        </div>
+                    </div>
+                    <div class="accordion-item se-faq-item">
+                        <h2 class="accordion-header">
+                            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faq4">
+                                How do visitors verify if a downloaded PDF is authentic?
+                            </button>
+                        </h2>
+                        <div id="faq4" class="accordion-collapse collapse" data-bs-parent="#landingFaqAccordion">
+                            <div class="accordion-body text-muted small" style="line-height:1.7;">
+                                Open the public Verify Portal (#/verify) without even logging in, upload the signed PDF or paste its SHA-256 hash, and SignEase will verify cryptographic match against the sealed completion record.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION 10: CONTACT US -->
+        <section class="py-5 border-top" id="landingContact">
+            <div class="container px-4 py-3">
+                <div class="row g-4 align-items-stretch">
+                    <div class="col-lg-5 d-flex flex-column justify-content-between">
+                        <div>
+                            <div class="se-section-eyebrow">CONTACT &amp; SUPPORT</div>
+                            <h2 class="se-section-heading mb-3">Talk to the SignEase Team</h2>
+                            <p class="text-muted mb-4" style="line-height:1.7;">
+                                Need help setting up your organization workspace, custom templates, 4-tier RBAC permissions, or Aadhaar e-Sign compliance? Send us a message and our team will respond shortly.
+                            </p>
+                        </div>
+
+                        <div class="d-grid gap-3">
+                            <div class="p-3 rounded-4 border bg-card">
+                                <div class="d-flex align-items-center gap-3">
+                                    <div class="se-cap-icon mb-0" style="width:42px; height:42px; font-size:1.05rem;"><i class="fa-solid fa-envelope-open-text"></i></div>
+                                    <div>
+                                        <div class="fw-bold small">Enterprise Sales &amp; Onboarding</div>
+                                        <div class="text-muted small">signease.support@platform.local</div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="p-3 rounded-4 border bg-card">
+                                <div class="d-flex align-items-center gap-3">
+                                    <div class="se-cap-icon mb-0" style="width:42px; height:42px; font-size:1.05rem;"><i class="fa-solid fa-headset"></i></div>
+                                    <div>
+                                        <div class="fw-bold small">24/7 Instant AI Assistance</div>
+                                        <div class="text-muted small">Click "AI Guider" anytime for immediate walkthroughs</div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="p-3 rounded-4 border bg-card">
+                                <div class="d-flex align-items-center gap-3">
+                                    <div class="se-cap-icon mb-0" style="width:42px; height:42px; font-size:1.05rem;"><i class="fa-solid fa-shield-check"></i></div>
+                                    <div>
+                                        <div class="fw-bold small">Compliance &amp; Hash Verification</div>
+                                        <a href="#/verify" class="small text-primary text-decoration-none fw-semibold">Launch Public Verify Portal →</a>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-lg-7">
+                        <div class="se-contact-card h-100">
+                            <h5 class="fw-bold mb-1">Send Us a Message</h5>
+                            <p class="text-muted small mb-4">All fields marked with * are required.</p>
+                            <form id="landingContactForm">
+                                <div class="row g-3">
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-semibold">Full Name *</label>
+                                        <input type="text" id="contactName" class="form-control" placeholder="e.g., Aarav Sharma" required maxlength="100">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-semibold">Work Email *</label>
+                                        <input type="email" id="contactEmail" class="form-control" placeholder="name@company.com" required maxlength="120">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-semibold">Organization / Company</label>
+                                        <input type="text" id="contactOrg" class="form-control" placeholder="Optional" maxlength="120">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-semibold">Inquiry Topic</label>
+                                        <select id="contactTopic" class="form-select">
+                                            <option value="Enterprise Demo">Enterprise Demo &amp; Pricing</option>
+                                            <option value="Technical Support">Technical Support</option>
+                                            <option value="Security & Compliance">Security &amp; IT Act Compliance</option>
+                                            <option value="General Inquiry">General Inquiry</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-12">
+                                        <label class="form-label small fw-semibold">How can we help you? *</label>
+                                        <textarea id="contactMessage" class="form-control" rows="4" placeholder="Tell us about your document volume, team size, or question..." required maxlength="1500"></textarea>
+                                    </div>
+                                </div>
+                                <div id="contactFormFeedback" class="alert mt-3 d-none small mb-0"></div>
+                                <div class="mt-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                    <span class="text-muted small"><i class="fa-solid fa-lock text-primary me-1"></i>Protected under TLS encryption</span>
+                                    <button type="submit" id="contactSubmitBtn" class="btn btn-pill btn-pill-primary px-4">
+                                        <i class="fa-solid fa-paper-plane me-1"></i> Send Inquiry
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION 11: LANDING FOOTER -->
+        <footer class="se-landing-footer">
+            <div class="container px-4">
+                <div class="row g-4 pb-4 border-bottom border-secondary border-opacity-25">
+                    <div class="col-lg-4">
+                        <div class="d-flex align-items-center gap-2 mb-3">
+                            <span class="d-inline-flex align-items-center justify-content-center rounded-3 bg-primary text-white" style="width:34px; height:34px;">
+                                <i class="fa-solid fa-file-signature"></i>
+                            </span>
+                            <span class="fs-5 fw-bold text-white">Sign<span class="text-info">Ease</span></span>
+                        </div>
+                        <p class="small text-secondary mb-3" style="max-width:320px; line-height:1.6;">
+                            Modern digital signing, collaborative DOCX/PDF editing, multi-channel OTP authentication, and SHA-256 verifiable audit certificates.
+                        </p>
+                        <button type="button" class="btn btn-sm btn-outline-info rounded-pill px-3" onclick="window.openSignEaseAiGuider && window.openSignEaseAiGuider()">
+                            <i class="fa-solid fa-wand-magic-sparkles me-1"></i> Ask AI Guider
+                        </button>
+                    </div>
+                    <div class="col-6 col-lg-2">
+                        <div class="fw-bold text-white small text-uppercase mb-3">Platform</div>
+                        <a href="javascript:void(0)" class="se-footer-link" onclick="document.getElementById('landingSolutions')?.scrollIntoView({behavior:'smooth'})">Solutions</a>
+                        <a href="javascript:void(0)" class="se-footer-link" onclick="document.getElementById('landingCapabilities')?.scrollIntoView({behavior:'smooth'})">Capabilities</a>
+                        <a href="javascript:void(0)" class="se-footer-link" onclick="document.getElementById('landingSteps')?.scrollIntoView({behavior:'smooth'})">How It Works</a>
+                        <a href="javascript:void(0)" class="se-footer-link" onclick="document.getElementById('landingPlans')?.scrollIntoView({behavior:'smooth'})">Plans</a>
+                    </div>
+                    <div class="col-6 col-lg-3">
+                        <div class="fw-bold text-white small text-uppercase mb-3">Trust &amp; Company</div>
+                        <a href="javascript:void(0)" class="se-footer-link" onclick="document.getElementById('landingTrust')?.scrollIntoView({behavior:'smooth'})">Trust &amp; Security</a>
+                        <a href="javascript:void(0)" class="se-footer-link" onclick="document.getElementById('landingAbout')?.scrollIntoView({behavior:'smooth'})">About SignEase</a>
+                        <a href="javascript:void(0)" class="se-footer-link" onclick="document.getElementById('landingFaq')?.scrollIntoView({behavior:'smooth'})">FAQ</a>
+                        <a href="javascript:void(0)" class="se-footer-link" onclick="document.getElementById('landingContact')?.scrollIntoView({behavior:'smooth'})">Contact Us</a>
+                    </div>
+                    <div class="col-lg-3">
+                        <div class="fw-bold text-white small text-uppercase mb-3">Quick Access</div>
+                        <a href="#/verify" class="se-footer-link">Public Hash Verification</a>
+                        <a href="#/terms" class="se-footer-link">IT Act 2000 Legal Terms</a>
+                        <a href="#/login" class="se-footer-link">Sign In to Workspace</a>
+                        <a href="#/register" class="se-footer-link">Create Free Account</a>
+                    </div>
+                </div>
+                <div class="pt-3 d-flex flex-column flex-sm-row justify-content-between align-items-center small text-secondary gap-2">
+                    <div>© ${new Date().getFullYear()} SignEase Digital Signature Platform. All rights reserved.</div>
+                    <div>IT Act 2000 Aligned • SHA-256 Sealed • TLS Encrypted</div>
+                </div>
+            </div>
+        </footer>
     `;
 
     // Interactive Capabilities Switcher
@@ -783,6 +1251,41 @@ function renderLanding(container) {
             yearlyBtn.className = 'btn btn-sm btn-pill btn-pill-primary px-3';
             monthlyBtn.className = 'btn btn-sm btn-pill px-3 text-muted';
             priceText.innerHTML = '₹639 <span class="fs-6 fw-normal text-muted">/ month (billed yearly)</span>';
+        };
+    }
+
+    // Contact Us Form Handler
+    const contactForm = document.getElementById('landingContactForm');
+    if (contactForm) {
+        contactForm.onsubmit = async (e) => {
+            e.preventDefault();
+            const submitBtn = document.getElementById('contactSubmitBtn');
+            const feedback = document.getElementById('contactFormFeedback');
+            const payload = {
+                name: document.getElementById('contactName').value.trim(),
+                email: document.getElementById('contactEmail').value.trim(),
+                organization: document.getElementById('contactOrg').value.trim(),
+                topic: document.getElementById('contactTopic').value,
+                message: document.getElementById('contactMessage').value.trim()
+            };
+
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Sending...';
+            feedback.className = 'alert mt-3 d-none small mb-0';
+
+            try {
+                const res = await api.submitContactForm(payload);
+                feedback.className = 'alert alert-success mt-3 small mb-0';
+                feedback.innerHTML = `<i class="fa-solid fa-circle-check me-2"></i>${res.message || 'Thank you! Your message has been received.'}`;
+                contactForm.reset();
+                showToast('Inquiry submitted successfully!');
+            } catch (err) {
+                feedback.className = 'alert alert-danger mt-3 small mb-0';
+                feedback.innerHTML = `<i class="fa-solid fa-triangle-exclamation me-2"></i>${err.message || 'Could not send inquiry right now. Please try again.'}`;
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = '<i class="fa-solid fa-paper-plane me-1"></i> Send Inquiry';
+            }
         };
     }
 }
@@ -4886,6 +5389,11 @@ function renderProfile(container) {
     }
 }
 
-// Initial Boot
+// Initial Boot & Persistent AI Guider
+initAiGuider({
+    getRoute: () => state.route || window.location.hash || '#/',
+    getUser: () => state.user,
+    showToast
+});
 render();
 
