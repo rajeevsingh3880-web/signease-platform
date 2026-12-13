@@ -29,6 +29,12 @@ public class WhatsAppService {
     @Value("${app.whatsapp.enabled:true}")
     private boolean enabled;
 
+    @Value("${app.whatsapp.bridge-url:}")
+    private String bridgeUrl;
+
+    @Value("${app.whatsapp.bridge-secret:}")
+    private String bridgeSecret;
+
     @Value("${app.whatsapp.api-url:https://graph.facebook.com/v18.0}")
     private String apiUrl;
 
@@ -69,15 +75,22 @@ public class WhatsAppService {
     }
 
     /**
-     * Dispatch WhatsApp message via WhatsApp Cloud API or Brevo HTTPS API (Port 443)
+     * Dispatch WhatsApp message via self-hosted QR WhatsApp Bridge (if configured)
+     * or fallback to Meta WhatsApp Cloud API (Port 443)
      */
     public boolean dispatchViaApi(String cleanPhone, String message) {
         if (!enabled || cleanPhone.isBlank() || message.isBlank()) {
             return false;
         }
 
+        if (bridgeUrl != null && !bridgeUrl.isBlank()) {
+            if (dispatchViaBridge(cleanPhone, message)) {
+                return true;
+            }
+        }
+
         if (apiToken == null || apiToken.isBlank() || phoneNumberId == null || phoneNumberId.isBlank()) {
-            log.info("WhatsApp Cloud API credentials not set. Message ready for direct Click-to-Chat delivery.");
+            log.info("WhatsApp Cloud API/Bridge not configured or unavailable. Message logged for fallback.");
             return false;
         }
 
@@ -118,6 +131,43 @@ public class WhatsAppService {
             }
         } catch (Exception e) {
             log.warn("Error calling WhatsApp Cloud API for {}: {}", cleanPhone, e.getMessage());
+            return false;
+        }
+    }
+
+    private boolean dispatchViaBridge(String cleanPhone, String message) {
+        try {
+            String baseBridgeUrl = bridgeUrl.trim().replaceAll("/+$", "");
+            String endpoint = baseBridgeUrl + "/send";
+
+            HttpClient client = HttpClient.newBuilder()
+                    .connectTimeout(Duration.ofSeconds(15))
+                    .build();
+
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("phone", cleanPhone);
+            payload.put("message", message);
+
+            HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
+                    .uri(URI.create(endpoint))
+                    .timeout(Duration.ofSeconds(35))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(payload), StandardCharsets.UTF_8));
+
+            if (bridgeSecret != null && !bridgeSecret.isBlank()) {
+                reqBuilder.header("x-bridge-secret", bridgeSecret.trim());
+            }
+
+            HttpResponse<String> response = client.send(reqBuilder.build(), HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() >= 200 && response.statusCode() < 300) {
+                log.info("WhatsApp message successfully dispatched via QR Bridge to {}", cleanPhone);
+                return true;
+            } else {
+                log.warn("WhatsApp Bridge rejected message to {}: HTTP {} - {}", cleanPhone, response.statusCode(), response.body());
+                return false;
+            }
+        } catch (Exception e) {
+            log.warn("Error calling WhatsApp Bridge for {}: {}", cleanPhone, e.getMessage());
             return false;
         }
     }
@@ -189,8 +239,12 @@ public class WhatsAppService {
         result.put("success", true);
         result.put("apiDispatched", apiDispatched);
         result.put("phone", cleanPhone);
-        result.put("whatsappUrl", waUrl);
-        result.put("message", "A 6-digit verification code has been dispatched via WhatsApp to " + (phone != null ? phone : "your phone") + ".");
+        if (!apiDispatched) {
+            result.put("whatsappUrl", waUrl);
+        }
+        result.put("message", apiDispatched
+                ? "A 6-digit verification code has been sent directly to your WhatsApp (" + (phone != null ? phone : cleanPhone) + ")."
+                : "A 6-digit verification code has been generated for " + (phone != null ? phone : "your phone") + ".");
         return result;
     }
 
