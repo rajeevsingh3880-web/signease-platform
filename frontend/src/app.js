@@ -4263,9 +4263,11 @@ async function renderSignerPage(container, token) {
                     if (r.whatsappUrl) {
                         waAction = `<div class="mt-2"><a href="${r.whatsappUrl}" target="_blank" class="btn btn-sm btn-success"><i class="fa-brands fa-whatsapp me-1"></i> Open WhatsApp Web / App</a></div>`;
                     }
-                    const otpNote = `<span class="text-success"><i class="fa-brands fa-whatsapp me-1"></i> ${r.message || 'Verification OTP code has been dispatched to your WhatsApp.'}<br><small class="text-muted"><i class="fa-solid fa-clock me-1"></i> Please check your WhatsApp messages. Valid for 10 minutes.</small></span>${waAction}`;
+                    const otpNote = r.apiDispatched === false && r.apiError
+                        ? `<span class="text-warning"><i class="fa-solid fa-triangle-exclamation me-1"></i> ${r.message || r.apiError}</span>${waAction}`
+                        : `<span class="text-success"><i class="fa-brands fa-whatsapp me-1"></i> ${r.message || 'Verification OTP code has been dispatched to your WhatsApp.'}<br><small class="text-muted"><i class="fa-solid fa-clock me-1"></i> Please check your WhatsApp messages. Valid for 10 minutes.</small></span>${waAction}`;
                     document.getElementById('otpMsg').innerHTML = otpNote;
-                    showToast(r.message || 'OTP sent to your WhatsApp.');
+                    showToast(r.message || 'OTP sent to your WhatsApp.', r.apiDispatched === false && r.apiError ? 'warning' : 'success');
 
                     let timeLeft = 60;
                     getWhatsAppOtpBtn.innerHTML = `<i class="fa-solid fa-clock me-1"></i> Resend (${timeLeft}s)`;

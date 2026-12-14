@@ -34,6 +34,9 @@ public class ApiPublicController {
     @Value("${GEMINI_API_KEY:}")
     private String geminiApiKey;
 
+    @Value("${app.whatsapp.verify-token:orders24_wa_verify_2026}")
+    private String whatsappVerifyToken;
+
     @PostMapping("/contact")
     public ResponseEntity<?> submitContactForm(@RequestBody Map<String, String> body) {
         String name = body.getOrDefault("name", "").trim();
@@ -124,6 +127,23 @@ public class ApiPublicController {
         }
 
         return ResponseEntity.ok(Map.of("mode", "LOCAL_ENGINE"));
+    }
+
+    @GetMapping("/whatsapp/webhook")
+    public ResponseEntity<String> verifyMetaWebhook(
+            @RequestParam(name = "hub.mode", required = false) String mode,
+            @RequestParam(name = "hub.verify_token", required = false) String verifyToken,
+            @RequestParam(name = "hub.challenge", required = false) String challenge) {
+        if ("subscribe".equals(mode) && whatsappVerifyToken != null && whatsappVerifyToken.equals(verifyToken)) {
+            return ResponseEntity.ok(challenge != null ? challenge : "");
+        }
+        return ResponseEntity.status(403).body("Forbidden");
+    }
+
+    @PostMapping("/whatsapp/webhook")
+    public ResponseEntity<?> receiveMetaWebhook(@RequestBody(required = false) Map<String, Object> payload) {
+        log.info("Received Meta WhatsApp webhook callback: {}", payload != null ? payload.keySet() : "empty");
+        return ResponseEntity.ok(Map.of("status", "received"));
     }
 
     private String escapeHtml(String s) {

@@ -1,6 +1,7 @@
 package com.esign.platform.service;
 
 import com.esign.platform.model.SignerInvite;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -15,6 +16,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,13 +31,7 @@ public class WhatsAppService {
     @Value("${app.whatsapp.enabled:true}")
     private boolean enabled;
 
-    @Value("${app.whatsapp.bridge-url:}")
-    private String bridgeUrl;
-
-    @Value("${app.whatsapp.bridge-secret:}")
-    private String bridgeSecret;
-
-    @Value("${app.whatsapp.api-url:https://graph.facebook.com/v18.0}")
+    @Value("${app.whatsapp.api-url:https://graph.facebook.com/v25.0}")
     private String apiUrl;
 
     @Value("${app.whatsapp.api-token:}")
@@ -44,11 +40,39 @@ public class WhatsAppService {
     @Value("${app.whatsapp.phone-number-id:}")
     private String phoneNumberId;
 
+    @Value("${app.whatsapp.template-invite:}")
+    private String templateInvite;
+
+    @Value("${app.whatsapp.template-otp:}")
+    private String templateOtp;
+
+    @Value("${app.whatsapp.template-completed:}")
+    private String templateCompleted;
+
+    @Value("${app.whatsapp.template-lang:en_US}")
+    private String templateLang;
+
+    @Value("${app.whatsapp.template-otp-button:false}")
+    private boolean templateOtpButton;
+
+    @Value("${app.whatsapp.bridge-url:}")
+    private String bridgeUrl;
+
+    @Value("${app.whatsapp.bridge-secret:}")
+    private String bridgeSecret;
+
     @Value("${app.base-url:http://localhost:8080}")
     private String baseUrl;
 
+    private record DispatchResult(boolean dispatched, String channel, String error) {}
+
+    private boolean hasMetaCredentials() {
+        return apiToken != null && !apiToken.isBlank()
+                && phoneNumberId != null && !phoneNumberId.isBlank();
+    }
+
     /**
-     * Clean and format phone number for international WhatsApp delivery (E.164 digits without + or spaces)
+     * Clean and format phone number for international WhatsApp delivery (E.164 digits without + or spaces).
      * Defaults to India (91) prefix if 10 digits provided.
      */
     public String normalizePhoneNumber(String rawPhone) {
@@ -57,7 +81,7 @@ public class WhatsAppService {
         }
         String digits = rawPhone.replaceAll("[^0-9]", "");
         if (digits.length() == 10) {
-            digits = "91" + digits; // Default country code India
+            digits = "91" + digits;
         }
         return digits;
     }
@@ -75,43 +99,113 @@ public class WhatsAppService {
     }
 
     /**
-     * Dispatch WhatsApp message via self-hosted QR WhatsApp Bridge (if configured)
-     * or fallback to Meta WhatsApp Cloud API (Port 443)
+     * Dispatch plain text message via Meta Cloud API (primary) or optional bridge fallback.
      */
     public boolean dispatchViaApi(String cleanPhone, String message) {
-        if (!enabled || cleanPhone.isBlank() || message.isBlank()) {
-            return false;
+        return dispatchWithOptionalTemplate(cleanPhone, null, List.of(), false, message).dispatched();
+    }
+
+    private DispatchResult dispatchWithOptionalTemplate(String cleanPhone,
+                                                        String templateName,
+                                                        List<String> templateParams,
+                                                        boolean includeAuthButton,
+                                                        String fallbackPlainMessage) {
+        if (!enabled || cleanPhone.isBlank()) {
+            return new DispatchResult(false, "disabled", "WhatsApp delivery is disabled or phone number is blank.");
         }
 
-        if (bridgeUrl != null && !bridgeUrl.isBlank()) {
-            if (dispatchViaBridge(cleanPhone, message)) {
-                return true;
+        // 1. Prioritize Live Meta WhatsApp Cloud API (v25.0)
+        if (hasMetaCredentials()) {
+            if (templateName != null && !templateName.isBlank()) {
+                DispatchResult tplResult = sendMetaTemplate(cleanPhone, templateName.trim(), templateParams, includeAuthButton);
+                if (tplResult.dispatched()) {
+                    return tplResult;
+                }
+                log.warn("Meta template '{}' failed for {}: {}. Checking plain text fallback...", templateName, cleanPhone, tplResult.error());
             }
+
+            if (fallbackPlainMessage != null && !fallbackPlainMessage.isBlank()) {
+                return sendMetaText(cleanPhone, fallbackPlainMessage);
+            }
+            return new DispatchResult(false, "meta", "No message payload available.");
         }
 
-        if (apiToken == null || apiToken.isBlank() || phoneNumberId == null || phoneNumberId.isBlank()) {
-            log.info("WhatsApp Cloud API/Bridge not configured or unavailable. Message logged for fallback.");
-            return false;
+        // 2. Optional self-hosted bridge if Meta credentials are not provided
+        if (bridgeUrl != null && !bridgeUrl.isBlank() && fallbackPlainMessage != null && !fallbackPlainMessage.isBlank()) {
+            return dispatchViaBridge(cleanPhone, fallbackPlainMessage);
         }
 
+        log.info("Meta WhatsApp Cloud API credentials not configured (WHATSAPP_ACCESS_TOKEN / WHATSAPP_PHONE_NUMBER_ID).");
+        return new DispatchResult(false, "unconfigured", "Meta WhatsApp credentials are not configured.");
+    }
+
+    private DispatchResult sendMetaTemplate(String cleanPhone,
+                                            String templateName,
+                                            List<String> params,
+                                            boolean includeAuthButton) {
+        String lang = (templateLang != null && !templateLang.isBlank()) ? templateLang.trim() : "en_US";
+
+        Map<String, Object> templateObj = new HashMap<>();
+        templateObj.put("name", templateName);
+        templateObj.put("language", Map.of("code", lang));
+
+        // hello_world has 0 parameters; custom Utility/Authentication templates map {{1}}, {{2}}, ...
+        if (!"hello_world".equalsIgnoreCase(templateName) && params != null && !params.isEmpty()) {
+            List<Map<String, Object>> components = new ArrayList<>();
+
+            List<Map<String, Object>> bodyParams = new ArrayList<>();
+            for (String p : params) {
+                bodyParams.add(Map.of("type", "text", "text", p != null ? p : ""));
+            }
+            components.add(Map.of("type", "body", "parameters", bodyParams));
+
+            if (includeAuthButton) {
+                components.add(Map.of(
+                        "type", "button",
+                        "sub_type", "url",
+                        "index", "0",
+                        "parameters", List.of(Map.of("type", "text", "text", params.get(0) != null ? params.get(0) : ""))
+                ));
+            }
+            templateObj.put("components", components);
+        }
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("messaging_product", "whatsapp");
+        payload.put("recipient_type", "individual");
+        payload.put("to", cleanPhone);
+        payload.put("type", "template");
+        payload.put("template", templateObj);
+
+        return postToMetaGraphApi(cleanPhone, payload, "template:" + templateName);
+    }
+
+    private DispatchResult sendMetaText(String cleanPhone, String message) {
+        Map<String, Object> textObj = new HashMap<>();
+        textObj.put("preview_url", true);
+        textObj.put("body", message);
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("messaging_product", "whatsapp");
+        payload.put("recipient_type", "individual");
+        payload.put("to", cleanPhone);
+        payload.put("type", "text");
+        payload.put("text", textObj);
+
+        return postToMetaGraphApi(cleanPhone, payload, "text");
+    }
+
+    private DispatchResult postToMetaGraphApi(String cleanPhone, Map<String, Object> payload, String kind) {
         try {
             HttpClient client = HttpClient.newBuilder()
                     .connectTimeout(Duration.ofSeconds(10))
                     .build();
 
-            Map<String, Object> textObj = new HashMap<>();
-            textObj.put("preview_url", true);
-            textObj.put("body", message);
-
-            Map<String, Object> payload = new HashMap<>();
-            payload.put("messaging_product", "whatsapp");
-            payload.put("recipient_type", "individual");
-            payload.put("to", cleanPhone);
-            payload.put("type", "text");
-            payload.put("text", textObj);
-
+            String baseGraphUrl = (apiUrl != null && !apiUrl.isBlank())
+                    ? apiUrl.trim().replaceAll("/+$", "")
+                    : "https://graph.facebook.com/v25.0";
+            String endpoint = baseGraphUrl + "/" + phoneNumberId.trim() + "/messages";
             String jsonPayload = objectMapper.writeValueAsString(payload);
-            String endpoint = apiUrl + "/" + phoneNumberId + "/messages";
 
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(endpoint))
@@ -123,19 +217,36 @@ public class WhatsAppService {
 
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() >= 200 && response.statusCode() < 300) {
-                log.info("WhatsApp message successfully dispatched via Meta Cloud API to {}", cleanPhone);
-                return true;
-            } else {
-                log.warn("WhatsApp Cloud API rejected message to {}: HTTP {} - {}", cleanPhone, response.statusCode(), response.body());
-                return false;
+                log.info("WhatsApp [{}] successfully dispatched via Meta Cloud API to {}", kind, cleanPhone);
+                return new DispatchResult(true, "meta", null);
             }
+
+            String errDetail = extractMetaError(response.body(), response.statusCode());
+            log.warn("Meta Cloud API rejected [{}] to {}: HTTP {} - {}", kind, cleanPhone, response.statusCode(), response.body());
+            return new DispatchResult(false, "meta", errDetail);
         } catch (Exception e) {
-            log.warn("Error calling WhatsApp Cloud API for {}: {}", cleanPhone, e.getMessage());
-            return false;
+            log.warn("Error calling Meta Cloud API [{}] for {}: {}", kind, cleanPhone, e.getMessage());
+            return new DispatchResult(false, "meta", e.getMessage());
         }
     }
 
-    private boolean dispatchViaBridge(String cleanPhone, String message) {
+    private String extractMetaError(String body, int statusCode) {
+        try {
+            JsonNode err = objectMapper.readTree(body).path("error");
+            int code = err.path("code").asInt(0);
+            String msg = err.path("message").asText("");
+            if (code == 131047) {
+                return "Meta blocked plain text outside 24h window. Set an approved template (e.g. WHATSAPP_TEMPLATE_INVITE / WHATSAPP_TEMPLATE_OTP).";
+            }
+            if (!msg.isBlank()) {
+                return "Meta API (" + code + "): " + msg;
+            }
+        } catch (Exception ignored) {
+        }
+        return "Meta API returned HTTP " + statusCode;
+    }
+
+    private DispatchResult dispatchViaBridge(String cleanPhone, String message) {
         try {
             String baseBridgeUrl = bridgeUrl.trim().replaceAll("/+$", "");
             String endpoint = baseBridgeUrl + "/send";
@@ -160,20 +271,20 @@ public class WhatsAppService {
 
             HttpResponse<String> response = client.send(reqBuilder.build(), HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() >= 200 && response.statusCode() < 300) {
-                log.info("WhatsApp message successfully dispatched via QR Bridge to {}", cleanPhone);
-                return true;
-            } else {
-                log.warn("WhatsApp Bridge rejected message to {}: HTTP {} - {}", cleanPhone, response.statusCode(), response.body());
-                return false;
+                log.info("WhatsApp message dispatched via Bridge to {}", cleanPhone);
+                return new DispatchResult(true, "bridge", null);
             }
+            log.warn("WhatsApp Bridge rejected message to {}: HTTP {} - {}", cleanPhone, response.statusCode(), response.body());
+            return new DispatchResult(false, "bridge", "Bridge HTTP " + response.statusCode());
         } catch (Exception e) {
             log.warn("Error calling WhatsApp Bridge for {}: {}", cleanPhone, e.getMessage());
-            return false;
+            return new DispatchResult(false, "bridge", e.getMessage());
         }
     }
 
     /**
-     * Send Signing Invitation via WhatsApp
+     * Send Signing Invitation via WhatsApp (Meta Template if configured, else text).
+     * Template parameters expected: {{1}} = Signer Name, {{2}} = Document Title, {{3}} = Signing Link
      */
     public Map<String, Object> sendSigningInviteWhatsApp(SignerInvite invite, String documentTitle, String appBaseUrl) {
         String phone = invite.getPhone();
@@ -194,25 +305,44 @@ public class WhatsAppService {
         String waUrl = generateWhatsAppUrl(cleanPhone, message);
 
         log.info("==================================================");
-        log.info(">>> WHATSAPP SIGNING INVITATION DISPATCHED:");
+        log.info(">>> WHATSAPP SIGNING INVITATION DISPATCH:");
         log.info(">>> Recipient: {} ({})", invite.getSignerName(), cleanPhone);
         log.info(">>> Document: {}", documentTitle);
-        log.info(">>> Direct WhatsApp Link: {}", waUrl);
+        log.info(">>> Signing Link: {}", signingUrl);
         log.info("==================================================");
 
-        boolean apiDispatched = dispatchViaApi(cleanPhone, message);
+        DispatchResult res = dispatchWithOptionalTemplate(
+                cleanPhone,
+                templateInvite,
+                List.of(
+                        invite.getSignerName() != null ? invite.getSignerName() : "Signer",
+                        documentTitle != null ? documentTitle : "Document",
+                        signingUrl
+                ),
+                false,
+                message
+        );
 
         Map<String, Object> result = new HashMap<>();
         result.put("success", true);
-        result.put("apiDispatched", apiDispatched);
+        result.put("apiDispatched", res.dispatched());
+        result.put("channel", res.channel());
         result.put("phone", cleanPhone);
-        result.put("whatsappUrl", waUrl);
-        result.put("message", "WhatsApp signing invitation generated successfully!");
+        if (!res.dispatched() && res.error() != null) {
+            result.put("apiError", res.error());
+        }
+        if (!res.dispatched()) {
+            result.put("whatsappUrl", waUrl);
+        }
+        result.put("message", res.dispatched()
+                ? "WhatsApp signing invitation sent directly via Meta Cloud API!"
+                : "WhatsApp invitation generated (Meta API did not confirm delivery: " + (res.error() != null ? res.error() : "check template/credentials") + ").");
         return result;
     }
 
     /**
-     * Send Signer Identity Verification OTP via WhatsApp
+     * Send Signer Identity Verification OTP via WhatsApp (Meta OTP/Auth Template if configured, else text).
+     * Template parameters expected: {{1}} = 6-digit OTP code
      */
     public Map<String, Object> sendVerificationOtpWhatsApp(SignerInvite invite, String otpCode) {
         String phone = invite.getPhone();
@@ -230,21 +360,32 @@ public class WhatsAppService {
 
         log.info("==================================================");
         log.info(">>> WHATSAPP IDENTITY VERIFICATION OTP: [{}] for {} ({})", otpCode, invite.getSignerName(), cleanPhone);
-        log.info(">>> Direct WhatsApp OTP URL: {}", waUrl);
         log.info("==================================================");
 
-        boolean apiDispatched = dispatchViaApi(cleanPhone, message);
+        DispatchResult res = dispatchWithOptionalTemplate(
+                cleanPhone,
+                templateOtp,
+                List.of(otpCode),
+                templateOtpButton,
+                message
+        );
 
         Map<String, Object> result = new HashMap<>();
         result.put("success", true);
-        result.put("apiDispatched", apiDispatched);
+        result.put("apiDispatched", res.dispatched());
+        result.put("channel", res.channel());
         result.put("phone", cleanPhone);
-        if (!apiDispatched) {
-            result.put("whatsappUrl", waUrl);
+        if (!res.dispatched()) {
+            if (res.error() != null) {
+                result.put("apiError", res.error());
+            }
+            if (!hasMetaCredentials()) {
+                result.put("whatsappUrl", waUrl);
+            }
         }
-        result.put("message", apiDispatched
-                ? "A 6-digit verification code has been sent directly to your WhatsApp (" + (phone != null ? phone : cleanPhone) + ")."
-                : "A 6-digit verification code has been generated for " + (phone != null ? phone : "your phone") + ".");
+        result.put("message", res.dispatched()
+                ? "A 6-digit verification code has been sent to your WhatsApp (" + (phone != null ? phone : cleanPhone) + ")."
+                : "OTP generated, but Meta WhatsApp delivery needs attention: " + (res.error() != null ? res.error() : "check Meta template setup."));
         return result;
     }
 
@@ -266,6 +407,16 @@ public class WhatsAppService {
                 "— SignEase Document Platform";
 
         log.info(">>> WhatsApp Document Completion dispatched to {}: {}", cleanPhone, documentTitle);
-        dispatchViaApi(cleanPhone, message);
+        dispatchWithOptionalTemplate(
+                cleanPhone,
+                templateCompleted,
+                List.of(
+                        invite.getSignerName() != null ? invite.getSignerName() : "Signer",
+                        documentTitle != null ? documentTitle : "Document",
+                        verifyUrl != null ? verifyUrl : ""
+                ),
+                false,
+                message
+        );
     }
 }

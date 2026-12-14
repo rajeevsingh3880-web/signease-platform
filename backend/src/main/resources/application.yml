@@ -69,11 +69,18 @@ app:
     brevo-from: ${BREVO_FROM:rajeevsingh3880@gmail.com}
   whatsapp:
     enabled: ${WHATSAPP_ENABLED:true}
+    api-url: ${WHATSAPP_API_URL:https://graph.facebook.com/v25.0}
+    api-token: ${WHATSAPP_ACCESS_TOKEN:${WHATSAPP_API_TOKEN:}}
+    phone-number-id: ${WHATSAPP_PHONE_NUMBER_ID:}
+    app-secret: ${WHATSAPP_APP_SECRET:}
+    verify-token: ${WHATSAPP_VERIFY_TOKEN:orders24_wa_verify_2026}
+    template-invite: ${WHATSAPP_TEMPLATE_INVITE:}
+    template-otp: ${WHATSAPP_TEMPLATE_OTP:}
+    template-completed: ${WHATSAPP_TEMPLATE_COMPLETED:}
+    template-lang: ${WHATSAPP_TEMPLATE_LANG:en_US}
+    template-otp-button: ${WHATSAPP_TEMPLATE_OTP_BUTTON:false}
     bridge-url: ${WHATSAPP_BRIDGE_URL:}
     bridge-secret: ${WHATSAPP_BRIDGE_SECRET:}
-    api-url: ${WHATSAPP_API_URL:https://graph.facebook.com/v18.0}
-    api-token: ${WHATSAPP_API_TOKEN:}
-    phone-number-id: ${WHATSAPP_PHONE_NUMBER_ID:}
     from-phone: ${WHATSAPP_FROM_PHONE:+919876543210}
 
 logging:
