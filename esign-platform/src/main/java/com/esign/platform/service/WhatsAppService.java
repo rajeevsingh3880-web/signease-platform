@@ -145,32 +145,33 @@ public class WhatsAppService {
                                             boolean includeAuthButton) {
         String primaryLang = (templateLang != null && !templateLang.isBlank()) ? templateLang.trim() : "en_US";
         String altLang = "en_US".equalsIgnoreCase(primaryLang) ? "en" : "en_US";
+        String altTemplateName = templateName.endsWith("_")
+                ? templateName.substring(0, templateName.length() - 1)
+                : templateName + "_";
 
-        DispatchResult result = sendMetaTemplateWithLang(cleanPhone, templateName, params, includeAuthButton, primaryLang);
-        if (result.dispatched()) {
-            return result;
-        }
+        List<String[]> attempts = List.of(
+                new String[]{templateName, primaryLang},
+                new String[]{templateName, altLang},
+                new String[]{altTemplateName, primaryLang},
+                new String[]{altTemplateName, altLang}
+        );
 
-        if (result.error() != null && result.error().contains("(132001)")) {
-            log.info("Retrying Meta template '{}' with alternate English locale '{}' for {}", templateName, altLang, cleanPhone);
-            DispatchResult retry = sendMetaTemplateWithLang(cleanPhone, templateName, params, includeAuthButton, altLang);
-            if (retry.dispatched()) {
-                return retry;
+        DispatchResult lastResult = null;
+        for (int i = 0; i < attempts.size(); i++) {
+            String name = attempts.get(i)[0];
+            String lang = attempts.get(i)[1];
+            if (name == null || name.isBlank()) continue;
+
+            DispatchResult res = sendMetaTemplateWithLang(cleanPhone, name, params, includeAuthButton, lang);
+            if (res.dispatched()) {
+                return res;
             }
-
-            // Also handle accidental trailing underscore mismatch (e.g. esign_document_sent vs esign_document_sent_)
-            String altTemplateName = templateName.endsWith("_")
-                    ? templateName.substring(0, templateName.length() - 1)
-                    : templateName + "_";
-            if (!altTemplateName.isBlank()) {
-                log.info("Retrying alternate Meta template name '{}' ({}) for {}", altTemplateName, primaryLang, cleanPhone);
-                DispatchResult altNameRes = sendMetaTemplateWithLang(cleanPhone, altTemplateName, params, includeAuthButton, primaryLang);
-                if (altNameRes.dispatched()) {
-                    return altNameRes;
-                }
+            lastResult = res;
+            if (res.error() == null || !res.error().contains("(132001)")) {
+                break;
             }
         }
-        return result;
+        return lastResult != null ? lastResult : new DispatchResult(false, "meta", "Meta template dispatch failed");
     }
 
     private DispatchResult sendMetaTemplateWithLang(String cleanPhone,
