@@ -144,14 +144,30 @@ public class WhatsAppService {
                                             List<String> params,
                                             boolean includeAuthButton) {
         String primaryLang = (templateLang != null && !templateLang.isBlank()) ? templateLang.trim() : "en_US";
-        DispatchResult result = sendMetaTemplateWithLang(cleanPhone, templateName, params, includeAuthButton, primaryLang);
+        String altLang = "en_US".equalsIgnoreCase(primaryLang) ? "en" : "en_US";
 
-        if (!result.dispatched() && result.error() != null && result.error().contains("(132001)")) {
-            String altLang = "en_US".equalsIgnoreCase(primaryLang) ? "en" : "en_US";
+        DispatchResult result = sendMetaTemplateWithLang(cleanPhone, templateName, params, includeAuthButton, primaryLang);
+        if (result.dispatched()) {
+            return result;
+        }
+
+        if (result.error() != null && result.error().contains("(132001)")) {
             log.info("Retrying Meta template '{}' with alternate English locale '{}' for {}", templateName, altLang, cleanPhone);
             DispatchResult retry = sendMetaTemplateWithLang(cleanPhone, templateName, params, includeAuthButton, altLang);
             if (retry.dispatched()) {
                 return retry;
+            }
+
+            // Also handle accidental trailing underscore mismatch (e.g. esign_document_sent vs esign_document_sent_)
+            String altTemplateName = templateName.endsWith("_")
+                    ? templateName.substring(0, templateName.length() - 1)
+                    : templateName + "_";
+            if (!altTemplateName.isBlank()) {
+                log.info("Retrying alternate Meta template name '{}' ({}) for {}", altTemplateName, primaryLang, cleanPhone);
+                DispatchResult altNameRes = sendMetaTemplateWithLang(cleanPhone, altTemplateName, params, includeAuthButton, primaryLang);
+                if (altNameRes.dispatched()) {
+                    return altNameRes;
+                }
             }
         }
         return result;
