@@ -172,7 +172,7 @@ public class WhatsAppService {
 
             List<Map<String, Object>> bodyParams = new ArrayList<>();
             for (String p : params) {
-                bodyParams.add(Map.of("type", "text", "text", p != null ? p : ""));
+                bodyParams.add(Map.of("type", "text", "text", sanitizeTemplateParam(p)));
             }
             components.add(Map.of("type", "body", "parameters", bodyParams));
 
@@ -181,7 +181,7 @@ public class WhatsAppService {
                         "type", "button",
                         "sub_type", "url",
                         "index", "0",
-                        "parameters", List.of(Map.of("type", "text", "text", params.get(0) != null ? params.get(0) : ""))
+                        "parameters", List.of(Map.of("type", "text", "text", sanitizeTemplateParam(params.get(0))))
                 ));
             }
             templateObj.put("components", components);
@@ -195,6 +195,12 @@ public class WhatsAppService {
         payload.put("template", templateObj);
 
         return postToMetaGraphApi(cleanPhone, payload, "template:" + templateName);
+    }
+
+    private String sanitizeTemplateParam(String raw) {
+        if (raw == null) return "-";
+        String cleaned = raw.replaceAll("[\\r\\n\\t]+", " ").replaceAll(" {2,}", " ").trim();
+        return cleaned.isBlank() ? "-" : cleaned;
     }
 
     private DispatchResult sendMetaText(String cleanPhone, String message) {
