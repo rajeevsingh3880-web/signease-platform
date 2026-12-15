@@ -143,8 +143,25 @@ public class WhatsAppService {
                                             String templateName,
                                             List<String> params,
                                             boolean includeAuthButton) {
-        String lang = (templateLang != null && !templateLang.isBlank()) ? templateLang.trim() : "en_US";
+        String primaryLang = (templateLang != null && !templateLang.isBlank()) ? templateLang.trim() : "en_US";
+        DispatchResult result = sendMetaTemplateWithLang(cleanPhone, templateName, params, includeAuthButton, primaryLang);
 
+        if (!result.dispatched() && result.error() != null && result.error().contains("(132001)")) {
+            String altLang = "en_US".equalsIgnoreCase(primaryLang) ? "en" : "en_US";
+            log.info("Retrying Meta template '{}' with alternate English locale '{}' for {}", templateName, altLang, cleanPhone);
+            DispatchResult retry = sendMetaTemplateWithLang(cleanPhone, templateName, params, includeAuthButton, altLang);
+            if (retry.dispatched()) {
+                return retry;
+            }
+        }
+        return result;
+    }
+
+    private DispatchResult sendMetaTemplateWithLang(String cleanPhone,
+                                                    String templateName,
+                                                    List<String> params,
+                                                    boolean includeAuthButton,
+                                                    String lang) {
         Map<String, Object> templateObj = new HashMap<>();
         templateObj.put("name", templateName);
         templateObj.put("language", Map.of("code", lang));
@@ -237,6 +254,9 @@ public class WhatsAppService {
             String msg = err.path("message").asText("");
             if (code == 131047) {
                 return "Meta blocked plain text outside 24h window. Set an approved template (e.g. WHATSAPP_TEMPLATE_INVITE / WHATSAPP_TEMPLATE_OTP).";
+            }
+            if (code == 132001) {
+                return "Meta API (132001): Template not found on Phone ID " + phoneNumberId + ". Verify the template is Approved inside the exact WhatsApp Business Account owning " + phoneNumberId + ".";
             }
             if (!msg.isBlank()) {
                 return "Meta API (" + code + "): " + msg;
