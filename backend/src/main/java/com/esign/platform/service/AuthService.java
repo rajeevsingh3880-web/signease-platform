@@ -133,6 +133,10 @@ public class AuthService {
         }
         String cleanEmail = email.trim().toLowerCase();
 
+        if (userRepository.findByEmail(cleanEmail).isPresent()) {
+            throw new IllegalArgumentException("An account with this email already exists. Please sign in instead.");
+        }
+
         LocalDateTime now = LocalDateTime.now();
         RegistrationOtpEntry existing = registrationOtpStore.get(cleanEmail);
         if (existing != null && existing.getExpiry().isAfter(now) && !existing.isVerified()) {
@@ -193,7 +197,11 @@ public class AuthService {
         // Remove OTP entry once successfully verified
         registrationOtpStore.remove(cleanEmail);
 
-        // Create or assign organization
+        if (userRepository.findByEmail(cleanEmail).isPresent()) {
+            throw new IllegalArgumentException("An account with this email already exists. Please sign in instead.");
+        }
+
+        // Create fresh isolated organization for the new account
         String orgName = (request.getOrganizationName() != null && !request.getOrganizationName().isBlank())
                 ? request.getOrganizationName()
                 : (request.getFirstName() + "'s Organization");
@@ -204,16 +212,17 @@ public class AuthService {
                 .build();
         Organization savedOrg = organizationRepository.save(organization);
 
-        User user = userRepository.findByEmail(cleanEmail)
-                .orElseGet(() -> User.builder().email(cleanEmail).role(User.Role.SIGNER).build());
-
-        user.setFirstName(request.getFirstName());
-        user.setLastName(request.getLastName());
-        user.setPassword(passwordEncoder.encode(request.getPassword()));
-        user.setPhone(request.getPhone());
-        user.setOrganization(savedOrg);
-        user.setEnabled(true);
-        user.setEmailVerified(true);
+        User user = User.builder()
+                .email(cleanEmail)
+                .role(User.Role.SIGNER)
+                .firstName(request.getFirstName())
+                .lastName(request.getLastName())
+                .password(passwordEncoder.encode(request.getPassword()))
+                .phone(request.getPhone())
+                .organization(savedOrg)
+                .enabled(true)
+                .emailVerified(true)
+                .build();
 
         return userRepository.save(user);
     }

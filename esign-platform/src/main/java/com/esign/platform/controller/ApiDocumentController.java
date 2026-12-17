@@ -57,8 +57,9 @@ public class ApiDocumentController {
         User user = authService.getCurrentUser()
                 .orElseThrow(() -> new IllegalStateException("Unauthorized"));
 
-        java.util.LinkedHashMap<UUID, Map<String, Object>> combined = new java.util.LinkedHashMap<>();
+        java.util.List<Map<String, Object>> result = new java.util.ArrayList<>();
 
+        // Strictly isolate documents to the currently logged-in account's own uploaded documents
         List<Document> ownedDocs = documentRepository.findByUploadedByOrderByCreatedAtDesc(user);
         for (Document d : ownedDocs) {
             if (status != null && !status.isBlank() && !"ALL".equalsIgnoreCase(status)
@@ -78,43 +79,10 @@ public class ApiDocumentController {
             m.put("finalHash", d.getFinalHash() != null ? d.getFinalHash() : "");
             m.put("uploadedByName", d.getUploadedBy() != null ? d.getUploadedBy().getFullName() : "");
             m.put("isOwner", true);
-            combined.put(d.getId(), m);
+            result.add(m);
         }
 
-        if (user.getEmail() != null && !user.getEmail().isBlank()) {
-            List<SignerInvite> receivedInvites = signerInviteRepository.findBySignerEmailIgnoreCaseOrderByCreatedAtDesc(user.getEmail().trim());
-            for (SignerInvite inv : receivedInvites) {
-                Document d = inv.getSigningRequest().getDocument();
-                if (status != null && !status.isBlank() && !"ALL".equalsIgnoreCase(status)
-                        && !d.getStatus().name().equalsIgnoreCase(status)) {
-                    continue;
-                }
-                Map<String, Object> existing = combined.get(d.getId());
-                if (existing != null) {
-                    existing.put("mySigningToken", inv.getSigningToken());
-                    existing.put("mySignerStatus", inv.getStatus().name());
-                } else {
-                    Map<String, Object> m = new HashMap<>();
-                    m.put("id", d.getId());
-                    m.put("title", d.getTitle());
-                    m.put("fileName", d.getFileName());
-                    m.put("status", d.getStatus().name());
-                    m.put("fileSize", d.getFileSize() != null ? d.getFileSize() : 0);
-                    m.put("pageCount", d.getPageCount());
-                    m.put("createdAt", d.getCreatedAt());
-                    m.put("completedAt", d.getCompletedAt());
-                    m.put("originalHash", d.getOriginalHash() != null ? d.getOriginalHash() : "");
-                    m.put("finalHash", d.getFinalHash() != null ? d.getFinalHash() : "");
-                    m.put("uploadedByName", d.getUploadedBy() != null ? d.getUploadedBy().getFullName() : "");
-                    m.put("isOwner", false);
-                    m.put("mySigningToken", inv.getSigningToken());
-                    m.put("mySignerStatus", inv.getStatus().name());
-                    combined.put(d.getId(), m);
-                }
-            }
-        }
-
-        return ResponseEntity.ok(new java.util.ArrayList<>(combined.values()));
+        return ResponseEntity.ok(result);
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -147,12 +115,22 @@ public class ApiDocumentController {
 
     @GetMapping("/{id}")
     public ResponseEntity<?> getDocumentDetails(@PathVariable("id") UUID id) {
+        User currentUser = authService.getCurrentUser()
+                .orElseThrow(() -> new IllegalStateException("Unauthorized"));
         Document doc = documentService.getDocumentById(id);
         Optional<SigningRequest> reqOpt = signingRequestRepository.findByDocument(doc);
 
         List<SignerInvite> signers = reqOpt.isPresent()
                 ? signerInviteRepository.findBySigningRequestOrderBySignOrderAsc(reqOpt.get())
                 : List.of();
+
+        boolean isOwner = doc.getUploadedBy() != null && doc.getUploadedBy().getId().equals(currentUser.getId());
+        boolean isSuperAdmin = currentUser.getRole() == User.Role.MASTER_ADMIN || currentUser.getRole() == User.Role.ADMIN;
+        boolean isInvitedSigner = currentUser.getEmail() != null && signers.stream()
+                .anyMatch(s -> s.getSignerEmail() != null && s.getSignerEmail().equalsIgnoreCase(currentUser.getEmail().trim()));
+        if (!isOwner && !isSuperAdmin && !isInvitedSigner) {
+            return ResponseEntity.status(403).body(Map.of("error", "Access denied: this document belongs to another account."));
+        }
 
         List<Signature> signatures = signatureRepository.findByDocument(doc);
         List<DocumentField> fields = fieldRepository.findByDocumentOrderByPageNumberAsc(doc);

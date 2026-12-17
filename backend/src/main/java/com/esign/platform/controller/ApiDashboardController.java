@@ -53,7 +53,7 @@ public class ApiDashboardController {
                 "finalHash", d.getFinalHash() != null ? d.getFinalHash() : ""
         )).toList());
 
-        resp.put("recentActivity", auditLogRepository.findTop15ByOrderByTimestampDesc().stream().map(a -> Map.of(
+        resp.put("recentActivity", auditLogRepository.findTop15ByDocumentUploadedByOrderByTimestampDesc(user).stream().map(a -> Map.of(
                 "id", a.getId(),
                 "action", a.getAction(),
                 "details", a.getDetails() != null ? a.getDetails() : "",

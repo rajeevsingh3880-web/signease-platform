@@ -85,13 +85,17 @@ public class ApiAuthController {
     }
 
     @PostMapping("/register")
-    public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
-        authService.registerUser(request);
-        // Automatically authenticate and issue token after registration
-        LoginRequest loginRequest = new LoginRequest();
-        loginRequest.setEmail(request.getEmail());
-        loginRequest.setPassword(request.getPassword());
-        return ResponseEntity.ok(authService.authenticate(loginRequest));
+    public ResponseEntity<?> register(@Valid @RequestBody RegisterRequest request) {
+        try {
+            authService.registerUser(request);
+            // Automatically authenticate and issue token after registration
+            LoginRequest loginRequest = new LoginRequest();
+            loginRequest.setEmail(request.getEmail());
+            loginRequest.setPassword(request.getPassword());
+            return ResponseEntity.ok(authService.authenticate(loginRequest));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "error", e.getMessage()));
+        }
     }
 
     @GetMapping("/me")

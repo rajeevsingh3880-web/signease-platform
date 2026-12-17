@@ -2,6 +2,7 @@ package com.esign.platform.repository;
 
 import com.esign.platform.model.AuditLog;
 import com.esign.platform.model.Document;
+import com.esign.platform.model.User;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -23,5 +24,7 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, UUID> {
     Page<AuditLog> findAllByOrderByTimestampDesc(Pageable pageable);
 
     List<AuditLog> findTop15ByOrderByTimestampDesc();
+
+    List<AuditLog> findTop15ByDocumentUploadedByOrderByTimestampDesc(User uploadedBy);
 }
 

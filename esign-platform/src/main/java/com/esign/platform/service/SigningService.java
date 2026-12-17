@@ -49,6 +49,13 @@ public class SigningService {
         Document document = documentRepository.findById(dto.getDocumentId())
                 .orElseThrow(() -> new ResourceNotFoundException("Document not found"));
 
+        boolean isAdmin = user != null && (
+                user.getRole() == User.Role.MASTER_ADMIN || user.getRole() == User.Role.ADMIN
+        );
+        if (user == null || (!isAdmin && (document.getUploadedBy() == null || !document.getUploadedBy().getId().equals(user.getId())))) {
+            throw new IllegalStateException("Access denied: you can only send documents owned by your account.");
+        }
+
         if (!document.isEditable()) {
             throw new IllegalStateException("Document cannot be configured because it is in status: " + document.getStatus());
         }
