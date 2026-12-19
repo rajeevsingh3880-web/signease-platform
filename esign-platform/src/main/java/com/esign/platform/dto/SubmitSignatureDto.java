@@ -10,5 +10,7 @@ public class SubmitSignatureDto {
     private String typedFont;
     private Boolean consentAccepted;
     private String otpCode;
+    private String aadhaarNumber;
+    private String aadhaarOtp;
 }
 

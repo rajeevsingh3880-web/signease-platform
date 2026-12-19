@@ -1713,3 +1713,188 @@ footer {
         display: none;
     }
 }
+
+/* =========================================================
+   MESSAGING WALLET MODULE (FRD Light + Dark Mode Tokens)
+   ========================================================= */
+.se-w-header-menu {
+    width: 320px;
+    border-radius: 16px;
+    background: var(--bg-card);
+    color: var(--text-main);
+    border: 1px solid var(--border-color) !important;
+}
+.se-w-header-row {
+    background: rgba(148, 163, 184, 0.08);
+}
+.se-w-header-email {
+    background: rgba(25, 135, 84, 0.1);
+}
+.se-w-pulse-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #ef4444;
+    display: inline-block;
+}
+.se-w-cutover-banner {
+    background: rgba(37, 99, 235, 0.08);
+    border: 1px solid rgba(37, 99, 235, 0.22);
+    color: var(--text-main);
+}
+.se-w-tabs .nav-link {
+    border-radius: 999px;
+    color: var(--text-muted);
+    font-weight: 600;
+    font-size: 0.86rem;
+    padding: 0.45rem 1rem;
+    border: 1px solid var(--border-color);
+    background: var(--bg-card);
+}
+.se-w-tabs .nav-link.active {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+}
+.se-w-badge {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.15rem 0.55rem;
+    border-radius: 999px;
+}
+.se-w-badge-ssign {
+    background: rgba(37, 99, 235, 0.14);
+    color: #2563eb;
+}
+.se-w-badge-asign {
+    background: rgba(124, 58, 237, 0.14);
+    color: #7c3aed;
+}
+.se-w-badge-notif {
+    background: rgba(14, 165, 233, 0.14);
+    color: #0284c7;
+}
+.se-w-badge-free {
+    background: rgba(22, 163, 74, 0.15);
+    color: #16a34a;
+}
+[data-theme="dark"] .se-w-badge-ssign { color: #93c5fd; }
+[data-theme="dark"] .se-w-badge-asign { color: #c4b5fd; }
+[data-theme="dark"] .se-w-badge-notif { color: #7dd3fc; }
+[data-theme="dark"] .se-w-badge-free { color: #86efac; }
+
+.se-w-legacy-pill {
+    display: inline-block;
+    font-size: 0.68rem;
+    padding: 0.1rem 0.45rem;
+    border-radius: 6px;
+    background: rgba(245, 158, 11, 0.15);
+    color: #b45309;
+    font-weight: 600;
+}
+[data-theme="dark"] .se-w-legacy-pill { color: #fcd34d; }
+
+.se-w-ch-chip {
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.76rem;
+    font-weight: 600;
+    padding: 0.18rem 0.55rem;
+    border-radius: 8px;
+}
+.se-w-ch-wa {
+    background: rgba(34, 197, 94, 0.12);
+    color: #15803d;
+}
+.se-w-ch-sms {
+    background: rgba(37, 99, 235, 0.12);
+    color: #1d4ed8;
+}
+.se-w-ch-email {
+    background: rgba(20, 184, 166, 0.12);
+    color: #0f766e;
+}
+[data-theme="dark"] .se-w-ch-wa { color: #86efac; }
+[data-theme="dark"] .se-w-ch-sms { color: #93c5fd; }
+[data-theme="dark"] .se-w-ch-email { color: #5eead4; }
+
+.se-w-bal-mini {
+    background: var(--bg-body);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.se-w-bal-mini:hover {
+    transform: translateY(-2px);
+}
+.se-w-email-free-card {
+    background: linear-gradient(135deg, rgba(22, 163, 74, 0.08), rgba(14, 165, 233, 0.06));
+    border: 1px solid rgba(22, 163, 74, 0.25) !important;
+}
+.se-w-email-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: rgba(22, 163, 74, 0.15);
+    color: #16a34a;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.se-w-chart-wrap {
+    height: 155px;
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+    padding-top: 10px;
+}
+.se-w-bar-col {
+    flex: 1;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+}
+.se-w-bar-stack {
+    width: 100%;
+    max-width: 24px;
+    height: 125px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    border-radius: 6px;
+    overflow: hidden;
+    background: rgba(148, 163, 184, 0.12);
+}
+.se-w-bar-wa, .se-w-bar-sms {
+    width: 100%;
+    min-height: 2px;
+}
+.se-w-bar-lbl {
+    font-size: 0.65rem;
+    color: var(--text-muted);
+    margin-top: 4px;
+}
+.se-w-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-right: 4px;
+}
+.se-w-pkg-card {
+    cursor: pointer;
+    border: 2px solid var(--border-color);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.se-w-pkg-card:hover {
+    border-color: var(--primary);
+}
+.se-w-pkg-card.selected {
+    border-color: #16a34a;
+    box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.16);
+}
+.se-w-demo-bar {
+    background: var(--bg-card);
+    border-style: dashed !important;
+}

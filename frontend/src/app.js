@@ -2,6 +2,7 @@ import { api } from './api.js';
 import { t, getLang, setLang, supportedLanguages } from './i18n.js';
 import { renderDocumentEditor } from './editor.js';
 import { initAiGuider } from './ai-guider.js';
+import { renderWallet, refreshHeaderWallet } from './wallet.js';
 
 // Clear any legacy placeholder token so new visitors always land on the public Landing Page first
 if (api.getToken() === 'demo-token-active') {
@@ -15,15 +16,16 @@ const state = {
 };
 
 // Global Safe Navigation from 3-Line Offcanvas Sidebar
-window.navigateFromSidebar = function(route) {
+window.navigateFromSidebar = function (route) {
     const offcanvasEl = document.getElementById('sidebarMenu');
     if (offcanvasEl) {
         if (window.bootstrap && window.bootstrap.Offcanvas) {
             const instance = window.bootstrap.Offcanvas.getInstance(offcanvasEl) || new window.bootstrap.Offcanvas(offcanvasEl);
             if (instance) {
-                try { instance.hide(); } catch (_) {}
+                try { instance.hide(); } catch (_) { }
             }
         }
+
         offcanvasEl.classList.remove('show');
     }
     // Clean up any lingering backdrops from offcanvas or modals immediately
@@ -41,7 +43,7 @@ window.navigateFromSidebar = function(route) {
 };
 
 // Global Native Language Change Action (100% native, zero external dependencies)
-window.changeAppLanguage = function(lang) {
+window.changeAppLanguage = function (lang) {
     setLang(lang);
     document.documentElement.setAttribute('lang', lang);
     render();
@@ -77,7 +79,7 @@ function showToast(message, type = 'success') {
 }
 
 // Global Download Action Helper
-window.downloadDoc = async function(id, sealed = true, fallbackFilename = 'document.pdf') {
+window.downloadDoc = async function (id, sealed = true, fallbackFilename = 'document.pdf') {
     try {
         showToast('Preparing download...', 'info');
         await api.downloadDocument(id, sealed, fallbackFilename);
@@ -88,7 +90,7 @@ window.downloadDoc = async function(id, sealed = true, fallbackFilename = 'docum
 };
 
 // Global Copy Signer Link Helper
-window.copySignerLink = function(token, event) {
+window.copySignerLink = function (token, event) {
     if (event) event.preventDefault();
     const link = `${window.location.origin}/#/sign/${token}`;
     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -103,7 +105,7 @@ window.copySignerLink = function(token, event) {
 };
 
 // Global Resend Email Invite Helper
-window.resendInvite = async function(inviteId, event) {
+window.resendInvite = async function (inviteId, event) {
     if (event) {
         event.preventDefault();
         const btn = event.currentTarget;
@@ -127,7 +129,7 @@ window.resendInvite = async function(inviteId, event) {
 };
 
 // Global WhatsApp Invite Helper
-window.sendWhatsAppInvite = async function(inviteId, phone, token, event) {
+window.sendWhatsAppInvite = async function (inviteId, phone, token, event) {
     if (event) {
         event.preventDefault();
         const btn = event.currentTarget;
@@ -171,14 +173,14 @@ export function setTheme(theme) {
     }
     const btn = document.getElementById('themeToggleBtn');
     if (btn) {
-        btn.innerHTML = theme === 'dark' 
-            ? '<i class="fa-solid fa-sun text-warning fs-6"></i>' 
+        btn.innerHTML = theme === 'dark'
+            ? '<i class="fa-solid fa-sun text-warning fs-6"></i>'
             : '<i class="fa-solid fa-moon text-secondary fs-6"></i>';
         btn.setAttribute('title', theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode');
     }
 }
 
-window.toggleAppTheme = function() {
+window.toggleAppTheme = function () {
     const next = getTheme() === 'dark' ? 'light' : 'dark';
     setTheme(next);
 };
@@ -206,8 +208,8 @@ async function render() {
     }
 
     const currentTheme = getTheme();
-    const userInitials = state.user?.fullName 
-        ? state.user.fullName.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase() 
+    const userInitials = state.user?.fullName
+        ? state.user.fullName.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase()
         : 'RS';
     const userName = state.user?.fullName || 'Rajesh Sharma';
     const userOrg = state.user?.organization || 'Admin Vault';
@@ -276,6 +278,7 @@ async function render() {
                     </button>
 
                     ${state.user ? `
+                        <div id="headerWalletMount"></div>
                         ${(path === '' || path === '/') ? `
                             <a class="btn btn-pill btn-pill-primary btn-sm px-3" href="#/dashboard">
                                 <i class="fa-solid fa-chart-pie me-1"></i> ${t('dashboard')}
@@ -297,6 +300,7 @@ async function render() {
                                 <li><a class="dropdown-item py-2" href="#/dashboard"><i class="fa-solid fa-chart-line me-2 text-muted"></i> ${t('dashboard')}</a></li>
                                 <li><a class="dropdown-item py-2" href="#/documents"><i class="fa-regular fa-folder me-2 text-muted"></i> ${t('documents')}</a></li>
                                 <li><a class="dropdown-item py-2" href="#/reports"><i class="fa-solid fa-file-csv me-2 text-muted"></i> ${t('reportGeneration')}</a></li>
+                                <li><a class="dropdown-item py-2" href="#/wallet"><i class="fa-solid fa-wallet me-2 text-primary"></i> Messaging Wallet</a></li>
                                 <li><hr class="dropdown-divider"></li>
                                 <li>
                                     <button class="dropdown-item py-2 text-danger" id="logoutBtn">
@@ -339,6 +343,9 @@ async function render() {
                     </a>
                     <a class="sidebar-nav-link ${path === 'reports' ? 'active' : ''}" href="javascript:void(0)" onclick="window.navigateFromSidebar('#/reports')">
                         <i class="fa-solid fa-file-csv me-2 text-primary"></i> ${t('reportGeneration')}
+                    </a>
+                    <a class="sidebar-nav-link ${path === 'wallet' ? 'active' : ''}" href="javascript:void(0)" onclick="window.navigateFromSidebar('#/wallet')">
+                        <i class="fa-solid fa-wallet me-2 text-primary"></i> Messaging Wallet
                     </a>
                     ${['ADMIN', 'MASTER_ADMIN', 'COMPANY_ADMIN'].includes(state.user?.role) ? `
                         <a class="sidebar-nav-link text-danger ${path === 'admin' ? 'active' : ''}" href="javascript:void(0)" onclick="window.navigateFromSidebar('#/admin')">
@@ -390,6 +397,10 @@ async function render() {
     const sidebarLogoutBtn = document.getElementById('sidebarLogoutBtn');
     if (sidebarLogoutBtn) sidebarLogoutBtn.addEventListener('click', handleLogout);
 
+    if (state.user) {
+        refreshHeaderWallet('headerWalletMount');
+    }
+
     const content = document.getElementById('page-content');
 
     // Route Dispatcher
@@ -411,6 +422,8 @@ async function render() {
         renderForgotPassword(content);
     } else if (path === 'reports') {
         renderReports(content);
+    } else if (path === 'wallet') {
+        renderWallet(content, showToast);
     } else if (path === 'templates') {
         renderTemplates(content);
     } else if (path === 'editor') {
@@ -1732,7 +1745,7 @@ function renderRegister(container) {
                         copyAlert.classList.remove('d-none');
                         setTimeout(() => copyAlert.classList.add('d-none'), 3500);
                     }
-                }).catch(() => {});
+                }).catch(() => { });
             }
             showToast('Strong password suggested and applied to both fields!');
         };
@@ -2127,7 +2140,7 @@ function renderForgotPassword(container) {
                         copyAlert.classList.remove('d-none');
                         setTimeout(() => copyAlert.classList.add('d-none'), 3500);
                     }
-                }).catch(() => {});
+                }).catch(() => { });
             }
             showToast('Strong password suggested and applied!');
         };
@@ -2204,8 +2217,8 @@ async function renderDashboard(container) {
         const formattedDate = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
         const currentTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-        const allDocs = Array.isArray(allDocsResp) && allDocsResp.length > 0 
-            ? allDocsResp 
+        const allDocs = Array.isArray(allDocsResp) && allDocsResp.length > 0
+            ? allDocsResp
             : (Array.isArray(stats?.recentDocuments) ? stats.recentDocuments : []);
 
         let activeTimeframe = 'ALL'; // 'ALL', 'TODAY', '7DAYS', '30DAYS', 'THIS_MONTH', 'CUSTOM'
@@ -2453,8 +2466,8 @@ async function renderDashboard(container) {
                 kpiPendingEl.className = `kpi-value ${pendingDocsCount > 0 ? 'text-warning' : ''}`;
             }
             if (kpiPendingSubEl) {
-                kpiPendingSubEl.innerHTML = pendingDocsCount > 0 
-                    ? `<span class="badge bg-danger-subtle text-danger rounded-pill px-2 py-1 small fw-bold">${t('actionNeeded')}</span>` 
+                kpiPendingSubEl.innerHTML = pendingDocsCount > 0
+                    ? `<span class="badge bg-danger-subtle text-danger rounded-pill px-2 py-1 small fw-bold">${t('actionNeeded')}</span>`
                     : `<span class="small text-muted">All up to date</span>`;
             }
             if (kpiCompletedEl) kpiCompletedEl.textContent = completedDocsCount;
@@ -2485,7 +2498,7 @@ async function renderDashboard(container) {
 
             if (searchQuery.trim()) {
                 const q = searchQuery.toLowerCase().trim();
-                displayDocs = displayDocs.filter(d => 
+                displayDocs = displayDocs.filter(d =>
                     (d.title && d.title.toLowerCase().includes(q)) ||
                     (d.fileName && d.fileName.toLowerCase().includes(q)) ||
                     (d.id && d.id.toLowerCase().includes(q))
@@ -2778,15 +2791,15 @@ async function renderDocuments(container, filterStatus = 'ALL') {
                             </thead>
                             <tbody>
                                 ${allDocs.length > 0 ? allDocs.map((d, idx) => {
-                                    let statusClass = 'status-pending';
-                                    let statusLabel = 'Pending';
-                                    if (d.status === 'COMPLETED') { statusClass = 'status-completed'; statusLabel = 'Completed & Sealed'; }
-                                    else if (d.status === 'DECLINED') { statusClass = 'status-declined'; statusLabel = 'Declined'; }
-                                    else if (d.status === 'SENT' || d.status === 'IN_PROGRESS') { statusClass = 'status-signed'; statusLabel = 'In Execution'; }
-                                    else if (d.status === 'DRAFT') { statusClass = 'status-draft'; statusLabel = 'Draft'; }
-                                    const needsMySign = d.mySigningToken && d.mySignerStatus && !['SIGNED', 'DECLINED'].includes(d.mySignerStatus);
+            let statusClass = 'status-pending';
+            let statusLabel = 'Pending';
+            if (d.status === 'COMPLETED') { statusClass = 'status-completed'; statusLabel = 'Completed & Sealed'; }
+            else if (d.status === 'DECLINED') { statusClass = 'status-declined'; statusLabel = 'Declined'; }
+            else if (d.status === 'SENT' || d.status === 'IN_PROGRESS') { statusClass = 'status-signed'; statusLabel = 'In Execution'; }
+            else if (d.status === 'DRAFT') { statusClass = 'status-draft'; statusLabel = 'Draft'; }
+            const needsMySign = d.mySigningToken && d.mySignerStatus && !['SIGNED', 'DECLINED'].includes(d.mySignerStatus);
 
-                                    return `
+            return `
                                         <tr>
                                             <td>
                                                 <div class="d-flex align-items-center gap-3">
@@ -2854,7 +2867,7 @@ async function renderDocuments(container, filterStatus = 'ALL') {
                                             </td>
                                         </tr>
                                     `;
-                                }).join('') : `
+        }).join('') : `
                                     <tr>
                                         <td colspan="5" class="text-center py-5 text-muted">
                                             <div class="mb-3"><i class="fa-regular fa-folder-open fs-1 text-secondary opacity-50"></i></div>
@@ -3155,18 +3168,18 @@ async function renderReports(container) {
             }
 
             tbody.innerHTML = filtered.map(d => {
-                const statusPill = d.status === 'COMPLETED' 
+                const statusPill = d.status === 'COMPLETED'
                     ? `<span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1"><i class="fa-solid fa-circle-check me-1"></i> Completed & Sealed</span>`
                     : (d.status === 'DECLINED'
                         ? `<span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2 py-1"><i class="fa-solid fa-ban me-1"></i> Declined</span>`
-                        : (d.status === 'SENT' || d.status === 'IN_PROGRESS' 
+                        : (d.status === 'SENT' || d.status === 'IN_PROGRESS'
                             ? `<span class="badge bg-warning-subtle text-warning border border-warning-subtle rounded-pill px-2 py-1"><i class="fa-solid fa-clock me-1"></i> Awaiting Signature</span>`
                             : `<span class="badge bg-secondary-subtle text-secondary border rounded-pill px-2 py-1">Draft</span>`));
 
                 const createdStr = d.createdAt ? new Date(d.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
                 const completedStr = d.completedAt ? new Date(d.completedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : (d.status === 'COMPLETED' ? 'Sealed' : '—');
-                const signers = (d.signers && Array.isArray(d.signers)) 
-                    ? d.signers.map(s => s.name || s.email).join(', ') 
+                const signers = (d.signers && Array.isArray(d.signers))
+                    ? d.signers.map(s => s.name || s.email).join(', ')
                     : (d.uploadedBy?.fullName || state.user?.fullName || 'Self');
                 const hash = d.finalHash || d.originalHash || 'Pending';
                 const shortHash = hash.length > 16 ? hash.substring(0, 8) + '...' + hash.substring(hash.length - 6) : hash;
@@ -3226,7 +3239,7 @@ async function renderReports(container) {
                 const createdStr = d.createdAt ? new Date(d.createdAt).toISOString() : '';
                 const completedStr = d.completedAt ? new Date(d.completedAt).toISOString() : (d.status === 'COMPLETED' ? 'Sealed' : '');
                 const sizeKb = d.fileSize ? Math.round(d.fileSize / 1024) : 0;
-                const signers = (d.signers && Array.isArray(d.signers)) 
+                const signers = (d.signers && Array.isArray(d.signers))
                     ? d.signers.map(s => `${s.name || ''} <${s.email || ''}> [${s.status || ''}]`).join('; ')
                     : (d.uploadedBy?.fullName || state.user?.fullName || 'Self');
                 const hash = d.finalHash || d.originalHash || 'N/A';
@@ -3439,7 +3452,7 @@ async function renderSend(container, docId) {
     try {
         let selectedDoc = null;
         if (docId) {
-            try { selectedDoc = await api.getDocument(docId); } catch (_) {}
+            try { selectedDoc = await api.getDocument(docId); } catch (_) { }
         }
         const hashParams = new URLSearchParams(window.location.hash.includes('?') ? window.location.hash.split('?')[1] : '');
         const prefilledTitle = hashParams.get('title') || '';
@@ -3501,7 +3514,7 @@ async function renderSend(container, docId) {
                                 <div>
                                     <div class="fw-bold text-main" id="previewFileName">${selectedDoc ? selectedDoc.fileName : 'Employment_Agreement_2026.pdf'}</div>
                                     <div class="small text-muted" style="font-size: 0.76rem;" id="previewFileMeta">
-                                        ${selectedDoc ? Math.round((selectedDoc.fileSize || 1800000)/1024/1024*10)/10 + ' MB' : '1.8 MB'} &bull; <span class="text-success fw-semibold"><i class="fa-solid fa-circle text-success me-1" style="font-size: 0.45rem;"></i> ${t('readyToTag')}</span>
+                                        ${selectedDoc ? Math.round((selectedDoc.fileSize || 1800000) / 1024 / 1024 * 10) / 10 + ' MB' : '1.8 MB'} &bull; <span class="text-success fw-semibold"><i class="fa-solid fa-circle text-success me-1" style="font-size: 0.45rem;"></i> ${t('readyToTag')}</span>
                                     </div>
                                 </div>
                             </div>
@@ -4205,8 +4218,8 @@ async function renderSignerPage(container, token) {
             hasDrawn = false;
         };
 
-        document.getElementById('penBlack').onclick = function() { penColor = '#0f172a'; this.classList.add('active'); document.getElementById('penBlue').classList.remove('active'); };
-        document.getElementById('penBlue').onclick = function() { penColor = '#1e40af'; this.classList.add('active'); document.getElementById('penBlack').classList.remove('active'); };
+        document.getElementById('penBlack').onclick = function () { penColor = '#0f172a'; this.classList.add('active'); document.getElementById('penBlue').classList.remove('active'); };
+        document.getElementById('penBlue').onclick = function () { penColor = '#1e40af'; this.classList.add('active'); document.getElementById('penBlack').classList.remove('active'); };
 
         // Mode Switching
         document.querySelectorAll('#sigModeTab button').forEach(b => {
@@ -4233,7 +4246,7 @@ async function renderSignerPage(container, token) {
         document.getElementById('styleOpt2').onclick = () => { selectedStyle = 2; document.getElementById('styleOpt2').classList.add('selected'); document.getElementById('styleOpt1').classList.remove('selected'); };
 
         // Upload Mode
-        document.getElementById('sigUploadInput').onchange = function() {
+        document.getElementById('sigUploadInput').onchange = function () {
             if (this.files[0]) {
                 const r = new FileReader();
                 r.onload = (ev) => {
@@ -4421,7 +4434,7 @@ async function renderSignerPage(container, token) {
 
         const spaAadhaarInput = document.getElementById('spaAadhaarInput');
         if (spaAadhaarInput) {
-            spaAadhaarInput.oninput = function() {
+            spaAadhaarInput.oninput = function () {
                 let val = this.value.replace(/\D/g, '');
                 if (val.length > 12) val = val.substring(0, 12);
                 let formatted = '';
@@ -4867,7 +4880,7 @@ async function renderVerify(container, initialHash = '') {
                     const txt = await navigator.clipboard.readText();
                     if (txt) document.getElementById('verifyHashInput').value = txt.trim();
                 }
-            } catch (_) {}
+            } catch (_) { }
         };
     }
 
@@ -5171,7 +5184,7 @@ function renderProfile(container) {
                             </div>
                             <div class="d-flex align-items-center gap-2">
                                 ${avatarPresets.map((imgUrl, i) => `
-                                    <img src="${imgUrl}" class="rounded-circle preset-avatar-option ${imgUrl === currentAvatar ? 'ring-primary' : ''}" style="width: 38px; height: 38px; object-fit: cover; cursor: pointer; border: 2px solid ${imgUrl === currentAvatar ? 'var(--primary)' : 'transparent'};" data-url="${imgUrl}" title="Preset ${i+1}">
+                                    <img src="${imgUrl}" class="rounded-circle preset-avatar-option ${imgUrl === currentAvatar ? 'ring-primary' : ''}" style="width: 38px; height: 38px; object-fit: cover; cursor: pointer; border: 2px solid ${imgUrl === currentAvatar ? 'var(--primary)' : 'transparent'};" data-url="${imgUrl}" title="Preset ${i + 1}">
                                 `).join('')}
                                 <button type="button" class="btn btn-sm btn-pill btn-pill-outline" onclick="document.getElementById('avatarFileInput').click()">
                                     <i class="fa-solid fa-upload me-1"></i> Upload Photo
@@ -5354,7 +5367,7 @@ function renderProfile(container) {
                     return;
                 }
                 const reader = new FileReader();
-                reader.onload = function(event) {
+                reader.onload = function (event) {
                     currentAvatar = event.target.result;
                     const previewEl = document.getElementById('profileAvatarPreview');
                     if (previewEl) previewEl.src = currentAvatar;

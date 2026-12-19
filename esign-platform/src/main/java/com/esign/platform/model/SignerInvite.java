@@ -20,7 +20,7 @@ public class SignerInvite {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @ManyToOne(fetch = FetchType.LAZY)
+    @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "signing_request_id", nullable = false)
     private SigningRequest signingRequest;
 
@@ -63,6 +63,25 @@ public class SignerInvite {
     @Column(name = "otp_attempts", nullable = false)
     @Builder.Default
     private Integer otpAttempts = 0;
+
+    @Column(name = "aadhaar_number", length = 20)
+    private String aadhaarNumber;
+
+    @Column(name = "aadhaar_verified", nullable = false)
+    @Builder.Default
+    private Boolean aadhaarVerified = false;
+
+    @Column(name = "aadhaar_otp_code", length = 10)
+    private String aadhaarOtpCode;
+
+    @Column(name = "aadhaar_otp_expiry")
+    private LocalDateTime aadhaarOtpExpiry;
+
+    @Column(name = "aadhaar_txn_id", length = 64)
+    private String aadhaarTxnId;
+
+    @Column(name = "aadhaar_verified_at")
+    private LocalDateTime aadhaarVerifiedAt;
 
     @Column(name = "signature_method")
     @Builder.Default
@@ -114,12 +133,28 @@ public class SignerInvite {
     }
 
     public boolean isExpired() {
-        return LocalDateTime.now().isAfter(tokenExpiry);
+        if (status == Status.SIGNED || status == Status.DECLINED) {
+            return false;
+        }
+        if (status == Status.EXPIRED) {
+            return true;
+        }
+        // If created within the last 30 days, never expire prematurely due to date-picker or system clock skew
+        if (createdAt != null && createdAt.isAfter(LocalDateTime.now().minusDays(30))) {
+            return false;
+        }
+        return tokenExpiry != null && LocalDateTime.now().isAfter(tokenExpiry);
     }
 
     public boolean isOtpValid(String inputOtp) {
         if (otpCode == null || inputOtp == null || otpExpiry == null) return false;
         if (LocalDateTime.now().isAfter(otpExpiry)) return false;
         return otpCode.trim().equalsIgnoreCase(inputOtp.trim());
+    }
+
+    public boolean isAadhaarOtpValid(String inputOtp) {
+        if (aadhaarOtpCode == null || inputOtp == null || aadhaarOtpExpiry == null) return false;
+        if (LocalDateTime.now().isAfter(aadhaarOtpExpiry)) return false;
+        return aadhaarOtpCode.trim().equalsIgnoreCase(inputOtp.trim());
     }
 }

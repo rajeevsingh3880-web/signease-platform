@@ -373,6 +373,54 @@ export const api = {
             method: 'POST',
             body: JSON.stringify({ question, currentRoute })
         });
+    },
+
+    // Messaging & E-Sign Wallet Endpoints (FRD Wallet Billing)
+    getWalletOverview() {
+        return this.request('/wallet/overview');
+    },
+
+    getWalletHistory(kind, filters = {}) {
+        const params = new URLSearchParams({ kind });
+        if (filters.search) params.set('search', filters.search);
+        if (filters.channel && filters.channel !== 'ALL') params.set('channel', filters.channel);
+        if (filters.messageType && filters.messageType !== 'ALL') params.set('messageType', filters.messageType);
+        if (filters.status && filters.status !== 'ALL') params.set('status', filters.status);
+        if (filters.refundState && filters.refundState !== 'ALL') params.set('refundState', filters.refundState);
+        if (filters.dateFrom) params.set('dateFrom', filters.dateFrom);
+        if (filters.dateTo) params.set('dateTo', filters.dateTo);
+        if (filters.sortDir) params.set('sortDir', filters.sortDir);
+        return this.request(`/wallet/history?${params.toString()}`);
+    },
+
+    rechargeWallet(packageId, paymentRef = '') {
+        return this.request('/wallet/recharge', {
+            method: 'POST',
+            body: JSON.stringify({ packageId, paymentRef })
+        });
+    },
+
+    toggleWalletStatus() {
+        return this.request('/wallet/toggle-status', { method: 'POST' });
+    },
+
+    dismissWalletBanner() {
+        return this.request('/wallet/dismiss-banner', { method: 'POST' });
+    },
+
+    loadWalletAcmeDemo() {
+        return this.request('/wallet/demo/load-acme', { method: 'POST' });
+    },
+
+    toggleWalletNegativeDemo() {
+        return this.request('/wallet/demo/toggle-negative', { method: 'POST' });
+    },
+
+    adminUpdateWalletLimits(userId, payload) {
+        return this.request(`/admin/wallet/${userId}/limits`, {
+            method: 'POST',
+            body: JSON.stringify(payload)
+        });
     }
 };
 
