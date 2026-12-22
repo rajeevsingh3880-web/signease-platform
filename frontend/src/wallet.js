@@ -5,7 +5,6 @@ const wState = {
     viewAsAdmin: false, // Only switchable when user.isMasterAdmin === true
     selectedOrgId: null,
     pageIdx: 0,
-    fullscreen: false,
     notice: '',
     noticeErr: false,
     filterType: '', // '' | 'Recharge' | 'Usage' | 'Correction' | 'Bonus' | 'Expiry'
@@ -525,17 +524,14 @@ function drawScreen(container, showToast) {
         `;
     }
 
-    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-
     container.innerHTML = `
-        <div class="se-esw-shell ${wState.fullscreen ? 'se-esw-fullscreen' : ''}">
+        <div class="se-esw-shell">
             <div class="se-esw-topbar">
                 <div class="se-esw-brand">
                     <span class="se-esw-badge-i">&#x223F;</span>eSign &nbsp;/&nbsp; Wallet
                 </div>
-                <div class="d-flex align-items-center flex-wrap gap-2">
-                    <small class="text-muted d-none d-sm-inline">INR Paise Ledger · IST</small>
-                    ${ov.isMasterAdmin ? `
+                ${ov.isMasterAdmin ? `
+                    <div class="d-flex align-items-center flex-wrap gap-2">
                         <select class="form-select form-select-sm w-auto" aria-label="View as" id="wRoleSelect">
                             <option value="0" ${!wState.viewAsAdmin ? 'selected' : ''}>Client Admin</option>
                             <option value="1" ${wState.viewAsAdmin ? 'selected' : ''}>Master Admin</option>
@@ -545,15 +541,8 @@ function drawScreen(container, showToast) {
                                 ${ov.organizations.map(o => `<option value="${esc(o.id)}" ${o.id === ov.organizationId ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}
                             </select>
                         ` : ''}
-                    ` : ''}
-                    <button class="se-esw-btn" id="btnWalletDarkMode" title="Toggle Dark / Light Mode">
-                        <i class="fa-solid fa-${isDark ? 'sun text-warning' : 'moon'} me-1"></i>${isDark ? 'Light' : 'Dark'}
-                    </button>
-                    <button class="se-esw-btn" id="btnWalletFullscreen" title="Toggle Fullscreen">
-                        <i class="fa-solid fa-${wState.fullscreen ? 'compress' : 'expand'} me-1"></i>${wState.fullscreen ? 'Exit' : 'Fullscreen'}
-                    </button>
-                    <button class="se-esw-btn" id="btnResetWalletDemo" title="Load sample Lotus Finance data">Reset Demo</button>
-                </div>
+                    </div>
+                ` : ''}
             </div>
 
             <nav class="se-esw-subnav">
@@ -620,33 +609,6 @@ function bindEvents(container, showToast) {
             wState.pageIdx = 0;
             setNotice('');
             await refresh(() => api.getWalletOverview(wState.selectedOrgId));
-        });
-    }
-
-    const resetBtn = container.querySelector('#btnResetWalletDemo');
-    if (resetBtn) {
-        resetBtn.addEventListener('click', () => refresh(() => api.resetWalletDemo(wState.selectedOrgId)));
-    }
-
-    const themeBtn = container.querySelector('#btnWalletDarkMode');
-    if (themeBtn) {
-        themeBtn.addEventListener('click', () => {
-            if (typeof window.toggleAppTheme === 'function') {
-                window.toggleAppTheme();
-            }
-        });
-    }
-
-    const fsBtn = container.querySelector('#btnWalletFullscreen');
-    if (fsBtn) {
-        fsBtn.addEventListener('click', () => {
-            wState.fullscreen = !wState.fullscreen;
-            if (wState.fullscreen && document.documentElement.requestFullscreen) {
-                try { document.documentElement.requestFullscreen(); } catch (_) { }
-            } else if (!wState.fullscreen && document.fullscreenElement && document.exitFullscreen) {
-                try { document.exitFullscreen(); } catch (_) { }
-            }
-            drawScreen(container, showToast);
         });
     }
 
