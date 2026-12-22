@@ -194,22 +194,9 @@ public class SigningService {
     private void dispatchInviteNotifications(User owner, SigningRequest savedRequest, SignerInvite invite, String docTitle, String docRef) {
         if (!"WHATSAPP".equalsIgnoreCase(invite.getDeliveryChannel())) {
             emailService.sendSigningInvite(savedRequest, invite);
-            if (owner != null) {
-                walletService.recordEmailSend(owner, 1L);
-            }
         }
         if (invite.getPhone() != null && !invite.getPhone().isBlank() && !"EMAIL".equalsIgnoreCase(invite.getDeliveryChannel())) {
-            String waType = "AADHAAR".equalsIgnoreCase(invite.getAllowedSignatureType()) ? "ASIGN" : "SSIGN";
-            WalletService.ChargeResult charge = owner != null
-                    ? walletService.chargeUnits(owner, "WHATSAPP", waType, 1L, docRef, "DOCUMENT_INVITE")
-                    : null;
-            if (charge != null && !charge.isSuccess()) {
-                throw new IllegalStateException(charge.getMessage());
-            }
-            Map<String, Object> waRes = whatsAppService.sendSigningInviteWhatsApp(invite, docTitle, baseUrl);
-            if (charge != null && charge.getReferenceId() != null && !Boolean.TRUE.equals(waRes.get("apiDispatched"))) {
-                walletService.refundUnits(owner, charge.getReferenceId(), 1L, "SEND_FAILURE");
-            }
+            whatsAppService.sendSigningInviteWhatsApp(invite, docTitle, baseUrl);
         }
     }
 
@@ -241,9 +228,6 @@ public class SigningService {
         signerInviteRepository.save(invite);
 
         emailService.sendSigningInvite(invite.getSigningRequest(), invite);
-        if (doc.getUploadedBy() != null) {
-            walletService.recordEmailSend(doc.getUploadedBy(), 1L);
-        }
 
         auditService.logAction(
                 doc,
@@ -331,10 +315,6 @@ public class SigningService {
         signerInviteRepository.save(invite);
 
         emailService.sendOtpCode(invite, otp);
-        User owner = invite.getSigningRequest().getDocument().getUploadedBy();
-        if (owner != null) {
-            walletService.recordEmailSend(owner, 1L);
-        }
 
         auditService.logAction(
                 invite.getSigningRequest().getDocument(),
@@ -537,6 +517,18 @@ public class SigningService {
             }
         }
 
+        // Charge Organisation Prepaid Wallet per FRD Section 01 & 05 (Aadhaar eSign vs Simple signature, incl. tax)
+        Organization org = document.getUploadedBy() != null ? document.getUploadedBy().getOrganization() : null;
+        if (org != null) {
+            walletService.chargeLiveSignature(
+                    org,
+                    document.getUploadedBy(),
+                    document.getId().toString(),
+                    invite.getSignerEmail(),
+                    sigType == Signature.SignatureType.AADHAAR_ESIGN
+            );
+        }
+
         String sigData = dto.getSignatureData();
         if (sigType == Signature.SignatureType.AADHAAR_ESIGN) {
             if (sigData == null || sigData.isBlank() || !sigData.startsWith("data:image")) {
@@ -694,19 +686,10 @@ public class SigningService {
             );
 
             emailService.sendDocumentCompletedNotification(document);
-            User docOwner = document.getUploadedBy();
-            if (docOwner != null) {
-                walletService.recordEmailSend(docOwner, 1L);
-            }
             String verifyUrl = baseUrl + "/#/verify?hash=" + finalHash;
             for (SignerInvite inv : allSigners) {
                 if (inv.getPhone() != null && !inv.getPhone().isBlank() && !"EMAIL".equalsIgnoreCase(inv.getDeliveryChannel())) {
-                    WalletService.ChargeResult ch = docOwner != null
-                            ? walletService.chargeUnits(docOwner, "WHATSAPP", "NOTIFICATION", 1L, document.getId().toString(), "COMPLETION_ALERT")
-                            : null;
-                    if (ch == null || ch.isSuccess()) {
-                        whatsAppService.sendDocumentCompletedWhatsApp(inv, document.getTitle(), verifyUrl);
-                    }
+                    whatsAppService.sendDocumentCompletedWhatsApp(inv, document.getTitle(), verifyUrl);
                 }
             }
             log.info("Document {} fully completed and sealed with final hash: {}", document.getId(), finalHash);
@@ -736,24 +719,12 @@ public class SigningService {
             otp = String.valueOf(100000 + secureRandom.nextInt(900000));
         }
 
-        User docOwner = invite.getSigningRequest().getDocument().getUploadedBy();
-        WalletService.ChargeResult charge = docOwner != null
-                ? walletService.chargeUnits(docOwner, "WHATSAPP", "NOTIFICATION", 1L,
-                invite.getSigningRequest().getDocument().getId().toString(), "WHATSAPP_OTP")
-                : null;
-        if (charge != null && !charge.isSuccess()) {
-            throw new IllegalStateException(charge.getMessage());
-        }
-
         invite.setOtpCode(otp);
         invite.setOtpExpiry(now.plusMinutes(10));
         invite.setOtpAttempts(0);
         signerInviteRepository.save(invite);
 
         Map<String, Object> waResult = whatsAppService.sendVerificationOtpWhatsApp(invite, otp);
-        if (charge != null && charge.getReferenceId() != null && !Boolean.TRUE.equals(waResult.get("apiDispatched"))) {
-            walletService.refundUnits(docOwner, charge.getReferenceId(), 1L, "SEND_FAILURE");
-        }
 
         auditService.logAction(
                 invite.getSigningRequest().getDocument(),
@@ -793,19 +764,7 @@ public class SigningService {
             throw new IllegalArgumentException("No phone number registered for this signer.");
         }
 
-        User billingOwner = doc.getUploadedBy() != null ? doc.getUploadedBy() : user;
-        String waType = "AADHAAR".equalsIgnoreCase(invite.getAllowedSignatureType()) ? "ASIGN" : "SSIGN";
-        WalletService.ChargeResult charge = billingOwner != null
-                ? walletService.chargeUnits(billingOwner, "WHATSAPP", waType, 1L, doc.getId().toString(), "WHATSAPP_RESEND")
-                : null;
-        if (charge != null && !charge.isSuccess()) {
-            throw new IllegalStateException(charge.getMessage());
-        }
-
         Map<String, Object> result = whatsAppService.sendSigningInviteWhatsApp(invite, doc.getTitle(), baseUrl);
-        if (charge != null && charge.getReferenceId() != null && !Boolean.TRUE.equals(result.get("apiDispatched"))) {
-            walletService.refundUnits(billingOwner, charge.getReferenceId(), 1L, "SEND_FAILURE");
-        }
 
         auditService.logAction(
                 doc,

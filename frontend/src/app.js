@@ -300,7 +300,7 @@ async function render() {
                                 <li><a class="dropdown-item py-2" href="#/dashboard"><i class="fa-solid fa-chart-line me-2 text-muted"></i> ${t('dashboard')}</a></li>
                                 <li><a class="dropdown-item py-2" href="#/documents"><i class="fa-regular fa-folder me-2 text-muted"></i> ${t('documents')}</a></li>
                                 <li><a class="dropdown-item py-2" href="#/reports"><i class="fa-solid fa-file-csv me-2 text-muted"></i> ${t('reportGeneration')}</a></li>
-                                <li><a class="dropdown-item py-2" href="#/wallet"><i class="fa-solid fa-wallet me-2 text-primary"></i> Messaging Wallet</a></li>
+                                <li><a class="dropdown-item py-2" href="#/wallet"><i class="fa-solid fa-wallet me-2 text-primary"></i> eSign Wallet</a></li>
                                 <li><hr class="dropdown-divider"></li>
                                 <li>
                                     <button class="dropdown-item py-2 text-danger" id="logoutBtn">
@@ -345,7 +345,7 @@ async function render() {
                         <i class="fa-solid fa-file-csv me-2 text-primary"></i> ${t('reportGeneration')}
                     </a>
                     <a class="sidebar-nav-link ${path === 'wallet' ? 'active' : ''}" href="javascript:void(0)" onclick="window.navigateFromSidebar('#/wallet')">
-                        <i class="fa-solid fa-wallet me-2 text-primary"></i> Messaging Wallet
+                        <i class="fa-solid fa-wallet me-2 text-primary"></i> eSign Wallet
                     </a>
                     ${['ADMIN', 'MASTER_ADMIN', 'COMPANY_ADMIN'].includes(state.user?.role) ? `
                         <a class="sidebar-nav-link text-danger ${path === 'admin' ? 'active' : ''}" href="javascript:void(0)" onclick="window.navigateFromSidebar('#/admin')">

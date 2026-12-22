@@ -4,7 +4,6 @@ import com.esign.platform.model.User;
 import com.esign.platform.repository.AuditLogRepository;
 import com.esign.platform.repository.DocumentRepository;
 import com.esign.platform.repository.UserRepository;
-import com.esign.platform.service.WalletService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -27,7 +26,6 @@ public class ApiAdminController {
     private final UserRepository userRepository;
     private final DocumentRepository documentRepository;
     private final AuditLogRepository auditLogRepository;
-    private final WalletService walletService;
 
     @GetMapping("/users")
     public ResponseEntity<?> listUsers() {
@@ -106,20 +104,6 @@ public class ApiAdminController {
                 "createdAt", d.getCreatedAt(),
                 "finalHash", d.getFinalHash() != null ? d.getFinalHash() : ""
         )));
-    }
-
-    @PostMapping("/wallet/{userId}/limits")
-    @Transactional
-    public ResponseEntity<?> updateWalletLimits(@PathVariable("userId") UUID userId, @RequestBody Map<String, Object> body) {
-        String channel = String.valueOf(body.getOrDefault("channel", ""));
-        String messageType = String.valueOf(body.getOrDefault("messageType", ""));
-        if (channel.isBlank() || messageType.isBlank()) {
-            return ResponseEntity.badRequest().body(Map.of("error", "channel and messageType are required"));
-        }
-        Long threshold = body.get("lowBalanceThreshold") != null ? ((Number) body.get("lowBalanceThreshold")).longValue() : null;
-        Long dailyLimit = body.get("dailyLimit") != null ? ((Number) body.get("dailyLimit")).longValue() : null;
-        Long monthlyLimit = body.get("monthlyLimit") != null ? ((Number) body.get("monthlyLimit")).longValue() : null;
-        return ResponseEntity.ok(walletService.updateLimits(userId, channel, messageType, threshold, dailyLimit, monthlyLimit));
     }
 }
 

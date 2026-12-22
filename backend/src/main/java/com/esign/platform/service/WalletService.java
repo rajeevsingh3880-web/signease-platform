@@ -1,28 +1,16 @@
 package com.esign.platform.service;
 
-import com.esign.platform.model.User;
-import com.esign.platform.model.WalletAccount;
-import com.esign.platform.model.WalletBalance;
-import com.esign.platform.model.WalletTransaction;
-import com.esign.platform.repository.UserRepository;
-import com.esign.platform.repository.WalletAccountRepository;
-import com.esign.platform.repository.WalletBalanceRepository;
-import com.esign.platform.repository.WalletTransactionRepository;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
+import com.esign.platform.model.*;
+import com.esign.platform.repository.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
-import java.util.concurrent.ThreadLocalRandom;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -30,955 +18,1078 @@ import java.util.stream.Collectors;
 public class WalletService {
 
     public static final ZoneId IST_ZONE = ZoneId.of("Asia/Kolkata");
-    public static final DateTimeFormatter IST_DATE_TIME_FMT = DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm");
+    public static final DateTimeFormatter IST_FMT = DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm");
     public static final DateTimeFormatter IST_DATE_FMT = DateTimeFormatter.ofPattern("dd MMM yyyy");
 
-    private final WalletAccountRepository walletAccountRepository;
-    private final WalletBalanceRepository walletBalanceRepository;
-    private final WalletTransactionRepository walletTransactionRepository;
-    private final UserRepository userRepository;
-
-    @Data
-    @AllArgsConstructor
-    public static class PackageSpec {
-        private String id;
-        private String name;
-        private String channel;     // WHATSAPP, SMS
-        private String messageType; // SSIGN, ASIGN, NOTIFICATION
-        private long units;
-        private int validityDays;
-        private long priceInr;
-        private String tag;
-    }
-
-    @Data
-    @Builder
-    public static class ChargeResult {
-        private boolean success;
-        private String referenceId;
-        private String channel;
-        private String messageType;
-        private long unitsCharged;
-        private long balanceAfter;
-        private String errorCode;   // W-03, W-04, DEACTIVATED, EXPIRED
-        private String message;
-    }
-
-    private static final List<PackageSpec> PACKAGE_CATALOGUE = List.of(
-            new PackageSpec("pkg_wa_ssign_starter", "WhatsApp SSign Starter", "WHATSAPP", "SSIGN", 10000L, 90, 9000L, "Starter"),
-            new PackageSpec("pkg_wa_ssign_growth", "WhatsApp SSign Growth", "WHATSAPP", "SSIGN", 50000L, 180, 40000L, "Most Popular"),
-            new PackageSpec("pkg_wa_asign_starter", "WhatsApp ASign Starter", "WHATSAPP", "ASIGN", 1000L, 90, 25000L, "Aadhaar Auth"),
-            new PackageSpec("pkg_wa_asign_growth", "WhatsApp ASign Growth", "WHATSAPP", "ASIGN", 50000L, 180, 40000L, "Enterprise"),
-            new PackageSpec("pkg_wa_notif_pack", "WhatsApp Notification Pack", "WHATSAPP", "NOTIFICATION", 20000L, 90, 16000L, "OTP & Alerts"),
-            new PackageSpec("pkg_sms_ssign_bulk", "SMS SSign Bulk", "SMS", "SSIGN", 100000L, 365, 22000L, "High Volume"),
-            new PackageSpec("pkg_sms_asign_starter", "SMS ASign Starter", "SMS", "ASIGN", 25000L, 90, 6000L, "Starter"),
-            new PackageSpec("pkg_sms_asign_bulk", "SMS ASign Bulk", "SMS", "ASIGN", 100000L, 365, 22000L, "Annual"),
-            new PackageSpec("pkg_sms_notif_bulk", "SMS Notification Bulk", "SMS", "NOTIFICATION", 50000L, 180, 12500L, "OTP & Alerts")
-    );
-
-    public LocalDate todayIst() {
-        return LocalDate.now(IST_ZONE);
-    }
+    private final OrgWalletRepository orgWalletRepository;
+    private final WalletCreditLotRepository creditLotRepository;
+    private final WalletHoldRepository holdRepository;
+    private final WalletManualRequestRepository manualRequestRepository;
+    private final WalletLedgerEntryRepository ledgerRepository;
+    private final WalletAuditEntryRepository auditRepository;
+    private final OrganizationRepository organizationRepository;
 
     public LocalDateTime nowIst() {
         return LocalDateTime.now(IST_ZONE);
     }
 
-    public List<PackageSpec> getPackageCatalogue() {
-        return PACKAGE_CATALOGUE;
+    public boolean isMasterAdminRole(User user) {
+        if (user == null || user.getRole() == null) return false;
+        return user.getRole() == User.Role.MASTER_ADMIN || user.getRole() == User.Role.ADMIN;
     }
 
-    private long defaultThreshold(String channel, String type) {
-        if ("WHATSAPP".equals(channel)) {
-            return switch (type) {
-                case "SSIGN", "ASIGN" -> 1000L;
-                case "NOTIFICATION" -> 5000L;
-                default -> 1000L;
-            };
-        }
-        return switch (type) {
-            case "SSIGN", "ASIGN" -> 2000L;
-            case "NOTIFICATION" -> 5000L;
-            default -> 2000L;
-        };
-    }
-
-    private long defaultDailyLimit(String channel, String type) {
-        if ("WHATSAPP".equals(channel)) {
-            return switch (type) {
-                case "SSIGN" -> 15000L;
-                case "ASIGN" -> 10000L;
-                case "NOTIFICATION" -> 25000L;
-                default -> 15000L;
-            };
-        }
-        return switch (type) {
-            case "SSIGN" -> 30000L;
-            case "ASIGN" -> 20000L;
-            case "NOTIFICATION" -> 25000L;
-            default -> 20000L;
-        };
-    }
-
-    private long defaultMonthlyLimit(String channel, String type) {
-        if ("WHATSAPP".equals(channel)) {
-            return switch (type) {
-                case "SSIGN" -> 300000L;
-                case "ASIGN" -> 200000L;
-                case "NOTIFICATION" -> 500000L;
-                default -> 300000L;
-            };
-        }
-        return switch (type) {
-            case "SSIGN" -> 600000L;
-            case "ASIGN" -> 300000L;
-            case "NOTIFICATION" -> 500000L;
-            default -> 300000L;
-        };
+    public boolean hasTaxAuthority(User user) {
+        // FRD T17: Only Master Admin (Super Admin / MASTER_ADMIN) holds Manage Tax authority;
+        // standard ADMIN acts as ordinary Master Admin with read-only tax.
+        return user != null && user.getRole() == User.Role.MASTER_ADMIN;
     }
 
     @Transactional
-    public WalletAccount getOrCreateWallet(User user) {
-        if (user == null) {
-            throw new IllegalArgumentException("User is required for wallet access");
+    public OrgWallet resolveOrgWallet(User actor, UUID requestedOrgId) {
+        if (actor == null) {
+            throw new IllegalArgumentException("Authenticated user required");
         }
-        Optional<WalletAccount> existing = walletAccountRepository.findByUserId(user.getId());
+        Organization targetOrg;
+        boolean canCrossOrg = isMasterAdminRole(actor);
+
+        if (requestedOrgId != null) {
+            if (!canCrossOrg && (actor.getOrganization() == null || !actor.getOrganization().getId().equals(requestedOrgId))) {
+                throw new SecurityException("Access denied: you cannot view or export another organisation's wallet.");
+            }
+            targetOrg = organizationRepository.findById(requestedOrgId)
+                    .orElseThrow(() -> new IllegalArgumentException("Organisation not found"));
+        } else {
+            targetOrg = actor.getOrganization();
+            if (targetOrg == null) {
+                targetOrg = organizationRepository.findAll().stream().findFirst()
+                        .orElseThrow(() -> new IllegalStateException("No organisation found for account"));
+            }
+        }
+        return getOrCreateWalletForOrg(targetOrg, actor.getEmail());
+    }
+
+    @Transactional
+    public OrgWallet getOrCreateWalletForOrg(Organization org, String actorEmail) {
+        Optional<OrgWallet> existing = orgWalletRepository.findByOrganizationId(org.getId());
         if (existing.isPresent()) {
-            WalletAccount account = existing.get();
-            ensureSixBalancesExist(account);
-            resetCountersIfNewPeriod(account);
-            return account;
+            return existing.get();
         }
-
-        WalletAccount created = walletAccountRepository.save(WalletAccount.builder()
-                .user(user)
-                .active(true)
-                .creditLimit(5000L)
-                .emailSentToday(0L)
-                .emailSentMonth(0L)
-                .lastEmailResetDate(todayIst())
-                .bannerDismissed(false)
+        String code = "ORG-" + String.format("%03d", Math.abs(org.getId().hashCode() % 900) + 100);
+        OrgWallet wallet = orgWalletRepository.save(OrgWallet.builder()
+                .organization(org)
+                .orgCode(code)
+                .postedBalancePaise(50000L) // ₹500.00 onboarding starter credit so live signing works cleanly
+                .pendingPaise(0L)
+                .lowBalanceThresholdPaise(50000L) // ₹500.00 default
+                .aadhaarRatePaise(2000L) // ₹20.00 base
+                .simpleRatePaise(500L)   // ₹5.00 base
+                .taxPercent(18)
+                .packageAmountPaise(500000L) // ₹5,000.00
+                .packageBonusPaise(10000L)   // ₹100.00
+                .creditValidityDays(90)
+                .ledgerSeq(100L)
                 .build());
-        ensureSixBalancesExist(created);
-        return created;
+
+        LocalDateTime now = nowIst();
+        String ref = nextLedgerRef(wallet);
+        ledgerRepository.save(WalletLedgerEntry.builder()
+                .wallet(wallet)
+                .referenceId(ref)
+                .entryType("Bonus")
+                .activityName("Onboarding welcome credit")
+                .details("Expires in 90 days · Shared across all branches")
+                .actorEmail(actorEmail != null ? actorEmail : "system")
+                .branchOrSource("Onboarding")
+                .amountPaise(50000L)
+                .runningBalancePaise(50000L)
+                .idempotencyKey("ONBOARD-" + wallet.getId())
+                .createdAt(now)
+                .build());
+        creditLotRepository.save(WalletCreditLot.builder()
+                .wallet(wallet)
+                .sourceTxRef(ref)
+                .lotType("ONBOARDING")
+                .originalPaise(50000L)
+                .remainingPaise(50000L)
+                .reservedPaise(0L)
+                .expiresAt(now.plusDays(90))
+                .expired(false)
+                .createdAt(now)
+                .build());
+        return wallet;
     }
 
-    private void ensureSixBalancesExist(WalletAccount wallet) {
-        List<String> channels = List.of("WHATSAPP", "SMS");
-        List<String> types = List.of("SSIGN", "ASIGN", "NOTIFICATION");
-        LocalDate today = todayIst();
-
-        for (String ch : channels) {
-            for (String tp : types) {
-                if (walletBalanceRepository.findByWalletIdAndChannelAndMessageType(wallet.getId(), ch, tp).isEmpty()) {
-                    walletBalanceRepository.save(WalletBalance.builder()
-                            .wallet(wallet)
-                            .channel(ch)
-                            .messageType(tp)
-                            .units(0L)
-                            .expiryDate(null)
-                            .lowBalanceThreshold(defaultThreshold(ch, tp))
-                            .dailyLimit(defaultDailyLimit(ch, tp))
-                            .monthlyLimit(defaultMonthlyLimit(ch, tp))
-                            .usedToday(0L)
-                            .usedThisMonth(0L)
-                            .lastUsageResetDate(today)
-                            .build());
-                }
-            }
-        }
-    }
-
-    private void resetCountersIfNewPeriod(WalletAccount account) {
-        LocalDate today = todayIst();
-        boolean dirty = false;
-        if (account.getLastEmailResetDate() == null || !account.getLastEmailResetDate().equals(today)) {
-            if (account.getLastEmailResetDate() == null ||
-                    account.getLastEmailResetDate().getMonthValue() != today.getMonthValue() ||
-                    account.getLastEmailResetDate().getYear() != today.getYear()) {
-                account.setEmailSentMonth(0L);
-            }
-            account.setEmailSentToday(0L);
-            account.setLastEmailResetDate(today);
-            dirty = true;
-        }
-        if (dirty) {
-            walletAccountRepository.save(account);
-        }
-
-        List<WalletBalance> balances = walletBalanceRepository.findByWalletIdOrderByChannelAscMessageTypeAsc(account.getId());
-        for (WalletBalance b : balances) {
-            resetBalancePeriod(b, today);
-        }
-    }
-
-    private void resetBalancePeriod(WalletBalance b, LocalDate today) {
-        if (b.getLastUsageResetDate() == null || !b.getLastUsageResetDate().equals(today)) {
-            if (b.getLastUsageResetDate() == null ||
-                    b.getLastUsageResetDate().getMonthValue() != today.getMonthValue() ||
-                    b.getLastUsageResetDate().getYear() != today.getYear()) {
-                b.setUsedThisMonth(0L);
-            }
-            b.setUsedToday(0L);
-            b.setLastUsageResetDate(today);
-            walletBalanceRepository.save(b);
-        }
-    }
-
-    private String channelLabel(String channel) {
-        return switch (channel) {
-            case "WHATSAPP" -> "WhatsApp";
-            case "SMS" -> "SMS";
-            case "EMAIL" -> "Email";
-            default -> channel;
-        };
-    }
-
-    private String typeLabel(String type) {
-        return switch (type) {
-            case "SSIGN" -> "SSign";
-            case "ASIGN" -> "ASign";
-            case "NOTIFICATION" -> "Notification";
-            case "FREE" -> "Free";
-            default -> type;
-        };
-    }
-
-    private List<WalletBalance> orderedBalances(UUID walletId) {
-        List<WalletBalance> all = walletBalanceRepository.findByWalletIdOrderByChannelAscMessageTypeAsc(walletId);
-        List<String> order = List.of(
-                "WHATSAPP:SSIGN", "WHATSAPP:ASIGN", "WHATSAPP:NOTIFICATION",
-                "SMS:SSIGN", "SMS:ASIGN", "SMS:NOTIFICATION"
-        );
-        Map<String, WalletBalance> byKey = all.stream()
-                .collect(Collectors.toMap(b -> b.getChannel() + ":" + b.getMessageType(), b -> b, (a, c) -> a));
-        List<WalletBalance> ordered = new ArrayList<>();
-        for (String key : order) {
-            if (byKey.containsKey(key)) {
-                ordered.add(byKey.get(key));
-            }
-        }
-        return ordered;
+    public long calculateTaxPaise(long basePaise, int taxPercent) {
+        return Math.round(basePaise * (taxPercent / 100.0));
     }
 
     @Transactional
-    public Map<String, Object> getOverview(User user) {
-        WalletAccount wallet = getOrCreateWallet(user);
-        List<WalletBalance> balances = orderedBalances(wallet.getId());
-        LocalDate today = todayIst();
+    public Map<String, Object> getOverview(User actor, UUID requestedOrgId) {
+        OrgWallet wallet = resolveOrgWallet(actor, requestedOrgId);
+        // Sweep any lapsed unreserved credits automatically before presenting balance
+        runExpirySweepInternal(wallet);
 
-        long totalUnits = 0L;
-        long whatsappUnits = 0L;
-        long smsUnits = 0L;
-        long outstandingCreditUsed = 0L;
-        LocalDate soonestExpiry = null;
+        List<WalletLedgerEntry> ledger = ledgerRepository.findByWalletIdOrderByCreatedAtDescReferenceIdDesc(wallet.getId());
+        List<WalletCreditLot> lots = creditLotRepository.findByWalletIdOrderByExpiresAtAscCreatedAtAsc(wallet.getId());
+        List<WalletHold> pendingHolds = holdRepository.findByWalletIdAndStatusOrderByCreatedAtDesc(wallet.getId(), "PENDING");
+        List<WalletManualRequest> manualRequests = manualRequestRepository.findByWalletIdOrderByCreatedAtDesc(wallet.getId());
+        List<WalletAuditEntry> auditLogs = isMasterAdminRole(actor)
+                ? auditRepository.findByWalletIdOrderByCreatedAtDesc(wallet.getId())
+                : List.of();
 
-        List<Map<String, Object>> balanceCards = new ArrayList<>();
-        List<Map<String, Object>> needsAttention = new ArrayList<>();
-        List<Map<String, Object>> alertLimitRows = new ArrayList<>();
+        long aadhaarTax = calculateTaxPaise(wallet.getAadhaarRatePaise(), wallet.getTaxPercent());
+        long simpleTax = calculateTaxPaise(wallet.getSimpleRatePaise(), wallet.getTaxPercent());
+        long available = wallet.getAvailableBalancePaise();
 
-        for (WalletBalance b : balances) {
-            long u = b.getUnits();
-            totalUnits += u;
-            if ("WHATSAPP".equals(b.getChannel())) whatsappUnits += u;
-            if ("SMS".equals(b.getChannel())) smsUnits += u;
-            if (u < 0) outstandingCreditUsed += Math.abs(u);
-
-            boolean isExpired = b.getExpiryDate() != null && b.getExpiryDate().isBefore(today);
-            boolean expiringSoon = b.getExpiryDate() != null && !isExpired && !b.getExpiryDate().isAfter(today.plusDays(7));
-            boolean isNegative = u < 0;
-            boolean isLow = !isNegative && u > 0 && u < b.getLowBalanceThreshold();
-            boolean isEmptyWithZero = u == 0;
-
-            if (b.getExpiryDate() != null && !isExpired && (soonestExpiry == null || b.getExpiryDate().isBefore(soonestExpiry))) {
-                soonestExpiry = b.getExpiryDate();
-            }
-
-            String state;
-            if (isNegative) state = "NEGATIVE";
-            else if (isExpired) state = "EXPIRED";
-            else if (expiringSoon) state = "EXPIRING_SOON";
-            else if (isLow) state = "LOW";
-            else if (isEmptyWithZero) state = "ZERO";
-            else state = "HEALTHY";
-
-            Map<String, Object> card = new LinkedHashMap<>();
-            card.put("id", b.getId().toString());
-            card.put("channel", b.getChannel());
-            card.put("channelLabel", channelLabel(b.getChannel()));
-            card.put("messageType", b.getMessageType());
-            card.put("messageTypeLabel", typeLabel(b.getMessageType()));
-            card.put("units", u);
-            card.put("expiryDate", b.getExpiryDate() != null ? b.getExpiryDate().toString() : null);
-            card.put("expiryFormatted", b.getExpiryDate() != null ? b.getExpiryDate().format(IST_DATE_FMT) : "No active pack");
-            card.put("lowBalanceThreshold", b.getLowBalanceThreshold());
-            card.put("dailyLimit", b.getDailyLimit());
-            card.put("monthlyLimit", b.getMonthlyLimit());
-            card.put("usedToday", b.getUsedToday());
-            card.put("usedThisMonth", b.getUsedThisMonth());
-            card.put("state", state);
-            card.put("isNegative", isNegative);
-            card.put("isLow", isLow);
-            card.put("isExpired", isExpired);
-            card.put("expiringSoon", expiringSoon);
-            balanceCards.add(card);
-
-            // Needs attention alerts (FRD W-01, W-02, negative balance, daily limit reached)
-            if (isNegative) {
-                needsAttention.add(Map.of(
-                        "severity", "danger",
-                        "code", "NEGATIVE_BALANCE",
-                        "channel", b.getChannel(),
-                        "messageType", b.getMessageType(),
-                        "title", channelLabel(b.getChannel()) + " · " + typeLabel(b.getMessageType()) + " is in negative balance (" + String.format("%,d", u) + " units)",
-                        "subtitle", "Drawing on your " + String.format("%,d", wallet.getCreditLimit()) + "-unit credit line. Recharge settles outstanding units first."
-                ));
-            } else if (isExpired && u > 0) {
-                needsAttention.add(Map.of(
-                        "severity", "danger",
-                        "code", "EXPIRED",
-                        "channel", b.getChannel(),
-                        "messageType", b.getMessageType(),
-                        "title", channelLabel(b.getChannel()) + " · " + typeLabel(b.getMessageType()) + " pack expired on " + b.getExpiryDate().format(IST_DATE_FMT),
-                        "subtitle", "Expired credits cannot be consumed. Recharge this balance to restore sending."
-                ));
-            } else if (expiringSoon) {
-                long daysLeft = java.time.temporal.ChronoUnit.DAYS.between(today, b.getExpiryDate());
-                needsAttention.add(Map.of(
-                        "severity", "warning",
-                        "code", "W-02",
-                        "channel", b.getChannel(),
-                        "messageType", b.getMessageType(),
-                        "title", channelLabel(b.getChannel()) + " · " + typeLabel(b.getMessageType()) + " credits expire in " + daysLeft + (daysLeft == 1 ? " day" : " days") + " (" + b.getExpiryDate().format(IST_DATE_FMT) + ")",
-                        "subtitle", "Recharge before expiry to extend validity for remaining units."
-                ));
-            } else if (isLow) {
-                needsAttention.add(Map.of(
-                        "severity", "warning",
-                        "code", "W-01",
-                        "channel", b.getChannel(),
-                        "messageType", b.getMessageType(),
-                        "title", "Low balance alert: " + channelLabel(b.getChannel()) + " · " + typeLabel(b.getMessageType()) + " has dropped below " + String.format("%,d", b.getLowBalanceThreshold()) + " units",
-                        "subtitle", String.format("%,d", u) + " units remaining. Recharge recommended to avoid send interruptions."
-                ));
-            }
-
-            if (b.getDailyLimit() > 0 && b.getUsedToday() >= b.getDailyLimit()) {
-                needsAttention.add(Map.of(
-                        "severity", "danger",
-                        "code", "W-04",
-                        "channel", b.getChannel(),
-                        "messageType", b.getMessageType(),
-                        "title", "Daily limit reached for " + channelLabel(b.getChannel()) + " · " + typeLabel(b.getMessageType()) + ". Sending resumes tomorrow.",
-                        "subtitle", String.format("%,d", b.getUsedToday()) + " / " + String.format("%,d", b.getDailyLimit()) + " daily cap used (IST)."
-                ));
-            }
-
-            Map<String, Object> alRow = new LinkedHashMap<>(card);
-            alRow.put("dailyPct", b.getDailyLimit() > 0 ? Math.min(100, Math.round((b.getUsedToday() * 100.0) / b.getDailyLimit())) : 0);
-            alRow.put("monthlyPct", b.getMonthlyLimit() > 0 ? Math.min(100, Math.round((b.getUsedThisMonth() * 100.0) / b.getMonthlyLimit())) : 0);
-            alertLimitRows.add(alRow);
+        // Check crossing low threshold (FRD T18: fire alert notification flag once until recovery)
+        boolean isLow = available <= wallet.getLowBalanceThresholdPaise();
+        if (isLow && !wallet.isLowAlertTriggered()) {
+            wallet.setLowAlertTriggered(true);
+            orgWalletRepository.save(wallet);
+        } else if (!isLow && wallet.isLowAlertTriggered()) {
+            wallet.setLowAlertTriggered(false);
+            orgWalletRepository.save(wallet);
         }
 
-        List<WalletTransaction> allTx = walletTransactionRepository.findByWalletIdOrderByCreatedAtDesc(wallet.getId());
-        long consumed7d = allTx.stream()
-                .filter(tx -> "CONSUMPTION".equals(tx.getRecordKind()) && "SUCCESSFUL".equals(tx.getStatus()))
-                .filter(tx -> tx.getCreatedAt() != null && !tx.getCreatedAt().isBefore(nowIst().minusDays(7)))
-                .mapToLong(WalletTransaction::getUnits)
-                .sum();
-        long refunded30d = allTx.stream()
-                .filter(tx -> "REFUND".equals(tx.getRecordKind()) && "SUCCESSFUL".equals(tx.getStatus()))
-                .filter(tx -> tx.getCreatedAt() != null && !tx.getCreatedAt().isBefore(nowIst().minusDays(30)))
-                .mapToLong(WalletTransaction::getUnits)
+        // Next expiring lot info
+        Optional<WalletCreditLot> nextLot = lots.stream()
+                .filter(l -> !l.isExpired() && l.getRemainingPaise() > 0)
+                .findFirst();
+
+        // Ledger integrity check (Section 08/10 reconciliation)
+        long ledgerSum = ledger.stream().mapToLong(WalletLedgerEntry::getAmountPaise).sum();
+        boolean reconciled = ledgerSum == wallet.getPostedBalancePaise();
+
+        // Sample + live monthly spend bars
+        long currentMonthDebitsPaise = ledger.stream()
+                .filter(e -> "Usage".equalsIgnoreCase(e.getEntryType()) && e.getCreatedAt() != null
+                        && e.getCreatedAt().getMonthValue() == nowIst().getMonthValue()
+                        && e.getCreatedAt().getYear() == nowIst().getYear())
+                .mapToLong(e -> Math.abs(e.getAmountPaise()))
                 .sum();
 
-        // 14-day stacked consumption chart (IST)
-        List<Map<String, Object>> trend14d = new ArrayList<>();
-        for (int i = 13; i >= 0; i--) {
-            LocalDate day = today.minusDays(i);
-            long wa = 0L;
-            long sms = 0L;
-            for (WalletTransaction tx : allTx) {
-                if ("CONSUMPTION".equals(tx.getRecordKind()) && "SUCCESSFUL".equals(tx.getStatus())
-                        && tx.getCreatedAt() != null && tx.getCreatedAt().toLocalDate().equals(day)) {
-                    if ("WHATSAPP".equals(tx.getChannel())) wa += tx.getUnits();
-                    else if ("SMS".equals(tx.getChannel())) sms += tx.getUnits();
-                }
-            }
-            Map<String, Object> pt = new LinkedHashMap<>();
-            pt.put("date", day.toString());
-            pt.put("label", day.format(DateTimeFormatter.ofPattern("dd MMM")));
-            pt.put("whatsapp", wa);
-            pt.put("sms", sms);
-            pt.put("total", wa + sms);
-            trend14d.add(pt);
+        List<Map<String, Object>> orgOptions = List.of();
+        if (isMasterAdminRole(actor)) {
+            orgOptions = organizationRepository.findAll().stream().map(o -> {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("id", o.getId().toString());
+                m.put("name", o.getName());
+                return m;
+            }).toList();
         }
-
-        List<Map<String, Object>> recentActivity = allTx.stream()
-                .limit(6)
-                .map(this::toTransactionDto)
-                .toList();
-
-        // Build header breakdown (HB-01 to HB-05)
-        Map<String, Object> header = new LinkedHashMap<>();
-        header.put("totalUnits", totalUnits);
-        header.put("whatsappUnits", whatsappUnits);
-        header.put("smsUnits", smsUnits);
-        header.put("creditLimit", wallet.getCreditLimit());
-        header.put("creditUsed", outstandingCreditUsed);
-        header.put("creditAvailable", Math.max(0L, wallet.getCreditLimit() - outstandingCreditUsed));
-        header.put("active", wallet.isActive());
-        header.put("hasNegative", outstandingCreditUsed > 0);
-        header.put("emailFree", true);
-        header.put("emailSentToday", wallet.getEmailSentToday());
-        header.put("emailSentMonth", wallet.getEmailSentMonth());
-        header.put("balances", balanceCards.stream().map(c -> Map.of(
-                "channel", c.get("channelLabel"),
-                "messageType", c.get("messageTypeLabel"),
-                "units", c.get("units"),
-                "state", c.get("state")
-        )).toList());
 
         Map<String, Object> resp = new LinkedHashMap<>();
         resp.put("walletId", wallet.getId().toString());
-        resp.put("accountName", user.getOrganization() != null ? user.getOrganization().getName() : user.getFullName());
-        resp.put("accountEmail", user.getEmail());
-        resp.put("active", wallet.isActive());
-        resp.put("bannerDismissed", wallet.isBannerDismissed());
-        resp.put("timezone", "IST (UTC+5:30)");
-        resp.put("totalUnits", totalUnits);
-        resp.put("whatsappUnits", whatsappUnits);
-        resp.put("smsUnits", smsUnits);
-        resp.put("consumed7d", consumed7d);
-        resp.put("refunded30d", refunded30d);
-        resp.put("creditLimit", wallet.getCreditLimit());
-        resp.put("creditUsed", outstandingCreditUsed);
-        resp.put("creditAvailable", Math.max(0L, wallet.getCreditLimit() - outstandingCreditUsed));
-        resp.put("soonestExpiryFormatted", soonestExpiry != null ? soonestExpiry.format(IST_DATE_FMT) : "—");
-        resp.put("email", Map.of(
-                "free", true,
-                "label", "Email · Free",
-                "sentToday", wallet.getEmailSentToday(),
-                "sentMonth", wallet.getEmailSentMonth()
-        ));
-        resp.put("header", header);
-        resp.put("balances", balanceCards);
-        resp.put("needsAttention", needsAttention);
-        resp.put("trend14d", trend14d);
-        resp.put("alertLimitRows", alertLimitRows);
-        resp.put("recentActivity", recentActivity);
-        resp.put("packages", PACKAGE_CATALOGUE);
-        resp.put("counts", Map.of(
-                "recharge", allTx.stream().filter(t -> "RECHARGE".equals(t.getRecordKind())).count(),
-                "consumption", allTx.stream().filter(t -> "CONSUMPTION".equals(t.getRecordKind())).count(),
-                "refund", allTx.stream().filter(t -> "REFUND".equals(t.getRecordKind())).count()
-        ));
+        resp.put("organizationId", wallet.getOrganization().getId().toString());
+        resp.put("organizationName", wallet.getOrganization().getName());
+        resp.put("orgCode", wallet.getOrgCode());
+        resp.put("actorEmail", actor.getEmail());
+        resp.put("actorRole", actor.getRole().name());
+        resp.put("isMasterAdmin", isMasterAdminRole(actor));
+        resp.put("hasTaxAuthority", hasTaxAuthority(actor));
+        resp.put("organizations", orgOptions);
+
+        resp.put("postedBalancePaise", wallet.getPostedBalancePaise());
+        resp.put("pendingPaise", wallet.getPendingPaise());
+        resp.put("availableBalancePaise", available);
+        resp.put("lowBalanceThresholdPaise", wallet.getLowBalanceThresholdPaise());
+        resp.put("isLowBalance", isLow);
+
+        resp.put("aadhaarRatePaise", wallet.getAadhaarRatePaise());
+        resp.put("aadhaarTaxPaise", aadhaarTax);
+        resp.put("aadhaarTotalPaise", wallet.getAadhaarRatePaise() + aadhaarTax);
+        resp.put("simpleRatePaise", wallet.getSimpleRatePaise());
+        resp.put("simpleTaxPaise", simpleTax);
+        resp.put("simpleTotalPaise", wallet.getSimpleRatePaise() + simpleTax);
+        resp.put("taxPercent", wallet.getTaxPercent());
+        resp.put("packageAmountPaise", wallet.getPackageAmountPaise());
+        resp.put("packageBonusPaise", wallet.getPackageBonusPaise());
+        resp.put("creditValidityDays", wallet.getCreditValidityDays());
+
+        resp.put("nextExpiryDate", nextLot.map(l -> l.getExpiresAt().format(IST_DATE_FMT)).orElse("—"));
+        resp.put("nextExpiryAmountPaise", nextLot.map(WalletCreditLot::getRemainingPaise).orElse(0L));
+        resp.put("currentMonthSpendPaise", currentMonthDebitsPaise);
+        resp.put("reconciled", reconciled);
+        resp.put("ledgerSumPaise", ledgerSum);
+
+        resp.put("creditLots", lots.stream().map(this::toLotDto).toList());
+        resp.put("pendingHolds", pendingHolds.stream().map(this::toHoldDto).toList());
+        resp.put("manualRequests", manualRequests.stream().map(this::toManualDto).toList());
+        resp.put("ledger", ledger.stream().map(this::toLedgerDto).toList());
+        resp.put("auditLogs", auditLogs.stream().map(this::toAuditDto).toList());
         return resp;
     }
 
     @Transactional
-    public Map<String, Object> getHistory(User user, String recordKind, String search, String channel,
-                                          String messageType, String status, String refundState,
-                                          String dateFrom, String dateTo, String sortDir) {
-        WalletAccount wallet = getOrCreateWallet(user);
-        List<WalletTransaction> kindAll = walletTransactionRepository.findByWalletIdAndRecordKindOrderByCreatedAtDesc(
-                wallet.getId(), recordKind.toUpperCase());
-
-        String q = search != null ? search.trim().toLowerCase() : "";
-        LocalDate fromDate = (dateFrom != null && !dateFrom.isBlank()) ? LocalDate.parse(dateFrom.trim()) : null;
-        LocalDate toDate = (dateTo != null && !dateTo.isBlank()) ? LocalDate.parse(dateTo.trim()) : null;
-
-        List<WalletTransaction> filtered = kindAll.stream().filter(tx -> {
-            if (!q.isEmpty()) {
-                boolean matches = containsIgnoreCase(tx.getReferenceId(), q)
-                        || containsIgnoreCase(tx.getPackageName(), q)
-                        || containsIgnoreCase(tx.getPaymentRef(), q)
-                        || containsIgnoreCase(tx.getSourceId(), q)
-                        || containsIgnoreCase(tx.getOriginalChargeRef(), q)
-                        || containsIgnoreCase(tx.getFailureReason(), q)
-                        || containsIgnoreCase(tx.getRefundTrigger(), q);
-                if (!matches) return false;
-            }
-            if (channel != null && !channel.isBlank() && !"ALL".equalsIgnoreCase(channel)) {
-                if (!channel.equalsIgnoreCase(tx.getChannel())) return false;
-            }
-            if (messageType != null && !messageType.isBlank() && !"ALL".equalsIgnoreCase(messageType)) {
-                if (!messageType.equalsIgnoreCase(tx.getMessageType())) return false;
-            }
-            if (status != null && !status.isBlank() && !"ALL".equalsIgnoreCase(status)) {
-                if (!status.equalsIgnoreCase(tx.getStatus())) return false;
-            }
-            if (refundState != null && !refundState.isBlank() && !"ALL".equalsIgnoreCase(refundState)
-                    && "CONSUMPTION".equals(tx.getRecordKind())) {
-                String derived = deriveRefundState(tx);
-                if (!refundState.equalsIgnoreCase(derived)) return false;
-            }
-            if (tx.getCreatedAt() != null) {
-                LocalDate txDate = tx.getCreatedAt().toLocalDate();
-                if (fromDate != null && txDate.isBefore(fromDate)) return false;
-                if (toDate != null && txDate.isAfter(toDate)) return false;
-            }
-            return true;
-        }).collect(Collectors.toCollection(ArrayList::new));
-
-        if ("ASC".equalsIgnoreCase(sortDir) || "OLDEST".equalsIgnoreCase(sortDir)) {
-            Collections.reverse(filtered);
+    public Map<String, Object> processRazorpayRecharge(User actor, UUID requestedOrgId, long amountPaise,
+                                                       String outcome, String orderRef) {
+        OrgWallet wallet = lockWallet(resolveOrgWallet(actor, requestedOrgId).getId());
+        if (amountPaise <= 0) {
+            throw new IllegalArgumentException("Enter a positive INR amount.");
+        }
+        String status = outcome != null ? outcome.trim() : "Captured";
+        if (!"Captured".equalsIgnoreCase(status)) {
+            return Map.of(
+                    "success", false,
+                    "credited", false,
+                    "message", status + " · No credit posted to wallet.",
+                    "overview", getOverview(actor, wallet.getOrganization().getId())
+            );
         }
 
-        List<Map<String, Object>> items = filtered.stream().map(this::toTransactionDto).toList();
-        return Map.of(
-                "recordKind", recordKind.toUpperCase(),
-                "totalCount", kindAll.size(),
-                "filteredCount", items.size(),
-                "items", items
-        );
-    }
+        String idemp = (orderRef != null && !orderRef.isBlank())
+                ? "RZP-" + orderRef.trim()
+                : "RZP-" + UUID.randomUUID().toString().substring(0, 10);
 
-    private boolean containsIgnoreCase(String field, String needleLower) {
-        return field != null && field.toLowerCase().contains(needleLower);
-    }
-
-    private String deriveRefundState(WalletTransaction tx) {
-        if (!"CONSUMPTION".equals(tx.getRecordKind())) return "NOT_REFUNDED";
-        if (tx.getRefundedUnits() <= 0) return "NOT_REFUNDED";
-        if (tx.getRefundedUnits() >= tx.getUnits()) return "FULLY_REFUNDED";
-        return "PARTIALLY_REFUNDED";
-    }
-
-    private Map<String, Object> toTransactionDto(WalletTransaction tx) {
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("id", tx.getId().toString());
-        m.put("recordKind", tx.getRecordKind());
-        m.put("referenceId", tx.getReferenceId());
-        m.put("channel", tx.getChannel());
-        m.put("channelLabel", channelLabel(tx.getChannel()));
-        m.put("messageType", tx.getMessageType());
-        m.put("messageTypeLabel", typeLabel(tx.getMessageType()));
-        m.put("legacyType", tx.getLegacyType());
-        m.put("packageName", tx.getPackageName());
-        m.put("units", tx.getUnits());
-        m.put("amountInr", tx.getAmountInr());
-        m.put("appliedToOutstanding", tx.getAppliedToOutstanding());
-        m.put("paymentRef", tx.getPaymentRef());
-        m.put("sourceId", tx.getSourceId());
-        m.put("sourceKind", tx.getSourceKind());
-        m.put("refundedUnits", tx.getRefundedUnits());
-        m.put("refundState", deriveRefundState(tx));
-        m.put("refundTrigger", tx.getRefundTrigger());
-        m.put("originalChargeRef", tx.getOriginalChargeRef());
-        m.put("status", tx.getStatus());
-        m.put("failureReason", tx.getFailureReason());
-        m.put("balanceAfter", tx.getBalanceAfter());
-        m.put("createdAt", tx.getCreatedAt() != null ? tx.getCreatedAt().toString() : "");
-        m.put("createdAtFormatted", tx.getCreatedAt() != null ? tx.getCreatedAt().format(IST_DATE_TIME_FMT) + " IST" : "");
-        return m;
-    }
-
-    @Transactional
-    public Map<String, Object> rechargePackage(User user, String packageId, String paymentRefInput) {
-        PackageSpec spec = PACKAGE_CATALOGUE.stream()
-                .filter(p -> p.getId().equalsIgnoreCase(packageId))
-                .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Unknown package selected: " + packageId));
-
-        WalletAccount wallet = getOrCreateWallet(user);
-        if (!wallet.isActive()) {
-            throw new IllegalStateException("Wallet is currently deactivated. Reactivate the wallet to recharge.");
+        Optional<WalletLedgerEntry> dup = ledgerRepository.findByWalletIdAndIdempotencyKey(wallet.getId(), idemp);
+        if (dup.isPresent()) {
+            // FRD T03: Same payment confirmed twice posts once & returns original receipt
+            return Map.of(
+                    "success", true,
+                    "credited", false,
+                    "message", "Payment already verified under receipt " + dup.get().getReferenceId() + " (idempotent).",
+                    "receiptRef", dup.get().getReferenceId(),
+                    "overview", getOverview(actor, wallet.getOrganization().getId())
+            );
         }
 
-        WalletBalance balance = walletBalanceRepository
-                .findForUpdate(wallet.getId(), spec.getChannel(), spec.getMessageType())
-                .orElseThrow(() -> new IllegalStateException("Wallet balance bucket missing"));
+        LocalDateTime now = nowIst();
+        String ref = nextLedgerRef(wallet);
+        wallet.setPostedBalancePaise(wallet.getPostedBalancePaise() + amountPaise);
+        orgWalletRepository.save(wallet);
 
-        long before = balance.getUnits();
-        long appliedOutstanding = 0L;
-        if (before < 0) {
-            appliedOutstanding = Math.min(Math.abs(before), spec.getUnits());
-        }
-        long after = before + spec.getUnits();
-        balance.setUnits(after);
-
-        LocalDate today = todayIst();
-        LocalDate candidateExpiry = today.plusDays(spec.getValidityDays());
-        LocalDate existingExpiry = balance.getExpiryDate();
-        LocalDate newExpiry = (existingExpiry != null && existingExpiry.isAfter(candidateExpiry))
-                ? existingExpiry : candidateExpiry;
-        balance.setExpiryDate(newExpiry);
-        walletBalanceRepository.save(balance);
-
-        String payRef = (paymentRefInput != null && !paymentRefInput.isBlank())
-                ? paymentRefInput.trim()
-                : "pay_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
-
-        String refId = nextRef("RCH");
-        WalletTransaction tx = walletTransactionRepository.save(WalletTransaction.builder()
+        ledgerRepository.save(WalletLedgerEntry.builder()
                 .wallet(wallet)
-                .recordKind("RECHARGE")
-                .referenceId(refId)
-                .channel(spec.getChannel())
-                .messageType(spec.getMessageType())
-                .packageName(spec.getName())
-                .units(spec.getUnits())
-                .amountInr(spec.getPriceInr())
-                .appliedToOutstanding(appliedOutstanding)
-                .paymentRef(payRef)
-                .status("SUCCESSFUL")
-                .balanceAfter(after)
-                .createdAt(nowIst())
+                .referenceId(ref)
+                .entryType("Recharge")
+                .activityName("Razorpay recharge")
+                .details("Captured · " + wallet.getCreditValidityDays() + " days · " + idemp)
+                .actorEmail(actor.getEmail())
+                .branchOrSource("Razorpay")
+                .amountPaise(amountPaise)
+                .runningBalancePaise(wallet.getPostedBalancePaise())
+                .idempotencyKey(idemp)
+                .createdAt(now)
                 .build());
 
-        log.info("Wallet recharge {} for {}: +{} units {} {} (after={}, appliedOutstanding={})",
-                refId, user.getEmail(), spec.getUnits(), spec.getChannel(), spec.getMessageType(), after, appliedOutstanding);
-
-        String msg = String.format("%s · %s recharged (+%,d units). Valid till %s.",
-                channelLabel(spec.getChannel()), typeLabel(spec.getMessageType()),
-                spec.getUnits(), newExpiry.format(IST_DATE_FMT));
-        if (appliedOutstanding > 0) {
-            msg += String.format(" Applied %,d units to settle outstanding negative balance.", appliedOutstanding);
-        }
-
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("success", true);
-        result.put("message", msg);
-        result.put("transaction", toTransactionDto(tx));
-        result.put("overview", getOverview(user));
-        return result;
-    }
-
-    @Transactional
-    public ChargeResult chargeUnits(User user, String channel, String messageType, long units,
-                                    String sourceId, String sourceKind) {
-        if (user == null) {
-            return ChargeResult.builder().success(false).errorCode("NO_USER").message("Account user required").build();
-        }
-        String ch = channel.toUpperCase();
-        String tp = messageType.toUpperCase();
-
-        if ("EMAIL".equals(ch)) {
-            recordEmailSend(user, units);
-            return ChargeResult.builder()
-                    .success(true).channel("EMAIL").messageType("FREE")
-                    .unitsCharged(0L).balanceAfter(0L).message("Email dispatched (Free)").build();
-        }
-
-        if (units <= 0) units = 1L;
-        WalletAccount wallet = getOrCreateWallet(user);
-
-        if (!wallet.isActive()) {
-            String msg = "Wallet is deactivated. Reactivate your wallet to send paid WhatsApp/SMS messages.";
-            logFailedConsumption(wallet, ch, tp, units, sourceId, sourceKind, msg);
-            return ChargeResult.builder()
-                    .success(false).channel(ch).messageType(tp).errorCode("DEACTIVATED").message(msg).build();
-        }
-
-        WalletBalance balance = walletBalanceRepository
-                .findForUpdate(wallet.getId(), ch, tp)
-                .orElseThrow(() -> new IllegalStateException("Balance bucket missing: " + ch + "/" + tp));
-
-        LocalDate today = todayIst();
-        resetBalancePeriod(balance, today);
-
-        if (balance.getExpiryDate() != null && balance.getExpiryDate().isBefore(today)) {
-            String msg = channelLabel(ch) + " · " + typeLabel(tp) + " balance has expired on "
-                    + balance.getExpiryDate().format(IST_DATE_FMT) + ". Recharge to continue.";
-            logFailedConsumption(wallet, ch, tp, units, sourceId, sourceKind, msg);
-            return ChargeResult.builder()
-                    .success(false).channel(ch).messageType(tp).errorCode("EXPIRED").message(msg).build();
-        }
-
-        if (balance.getDailyLimit() > 0 && balance.getUsedToday() + units > balance.getDailyLimit()) {
-            String msg = "Daily limit reached for " + channelLabel(ch) + " · " + typeLabel(tp) + ". Sending resumes tomorrow.";
-            logFailedConsumption(wallet, ch, tp, units, sourceId, sourceKind, msg);
-            return ChargeResult.builder()
-                    .success(false).channel(ch).messageType(tp).errorCode("W-04").message(msg).build();
-        }
-
-        if (balance.getMonthlyLimit() > 0 && balance.getUsedThisMonth() + units > balance.getMonthlyLimit()) {
-            String msg = "Monthly spend limit reached for " + channelLabel(ch) + " · " + typeLabel(tp) + ".";
-            logFailedConsumption(wallet, ch, tp, units, sourceId, sourceKind, msg);
-            return ChargeResult.builder()
-                    .success(false).channel(ch).messageType(tp).errorCode("W-04").message(msg).build();
-        }
-
-        long projected = balance.getUnits() - units;
-        if (projected < -wallet.getCreditLimit()) {
-            String msg = "Insufficient balance and credit line floor reached. Recharge to continue.";
-            logFailedConsumption(wallet, ch, tp, units, sourceId, sourceKind, msg);
-            return ChargeResult.builder()
-                    .success(false).channel(ch).messageType(tp).errorCode("W-03").message(msg).build();
-        }
-
-        balance.setUnits(projected);
-        balance.setUsedToday(balance.getUsedToday() + units);
-        balance.setUsedThisMonth(balance.getUsedThisMonth() + units);
-        walletBalanceRepository.save(balance);
-
-        String refId = nextRef("CON");
-        walletTransactionRepository.save(WalletTransaction.builder()
+        creditLotRepository.save(WalletCreditLot.builder()
                 .wallet(wallet)
-                .recordKind("CONSUMPTION")
-                .referenceId(refId)
-                .channel(ch)
-                .messageType(tp)
-                .units(units)
-                .amountInr(0L)
-                .sourceId(sourceId)
-                .sourceKind(sourceKind)
-                .refundedUnits(0L)
-                .status("SUCCESSFUL")
-                .balanceAfter(projected)
-                .createdAt(nowIst())
+                .sourceTxRef(ref)
+                .lotType("RECHARGE")
+                .originalPaise(amountPaise)
+                .remainingPaise(amountPaise)
+                .reservedPaise(0L)
+                .expiresAt(now.plusDays(wallet.getCreditValidityDays()))
+                .expired(false)
+                .createdAt(now)
                 .build());
 
-        return ChargeResult.builder()
-                .success(true)
-                .referenceId(refId)
-                .channel(ch)
-                .messageType(tp)
-                .unitsCharged(units)
-                .balanceAfter(projected)
-                .message("Deducted " + units + " unit(s) from " + channelLabel(ch) + " · " + typeLabel(tp))
-                .build();
-    }
+        if (amountPaise == wallet.getPackageAmountPaise() && wallet.getPackageBonusPaise() > 0) {
+            long bonus = wallet.getPackageBonusPaise();
+            String bonusRef = nextLedgerRef(wallet);
+            wallet.setPostedBalancePaise(wallet.getPostedBalancePaise() + bonus);
+            orgWalletRepository.save(wallet);
 
-    private void logFailedConsumption(WalletAccount wallet, String channel, String messageType,
-                                      long units, String sourceId, String sourceKind, String reason) {
-        walletTransactionRepository.save(WalletTransaction.builder()
-                .wallet(wallet)
-                .recordKind("CONSUMPTION")
-                .referenceId(nextRef("CON"))
-                .channel(channel)
-                .messageType(messageType)
-                .units(units)
-                .amountInr(0L)
-                .sourceId(sourceId)
-                .sourceKind(sourceKind)
-                .status("FAILED")
-                .failureReason(reason)
-                .createdAt(nowIst())
-                .build());
-    }
+            ledgerRepository.save(WalletLedgerEntry.builder()
+                    .wallet(wallet)
+                    .referenceId(bonusRef)
+                    .entryType("Bonus")
+                    .activityName("Package bonus")
+                    .details("Expires in " + wallet.getCreditValidityDays() + " days")
+                    .actorEmail(actor.getEmail())
+                    .branchOrSource("Package Bonus")
+                    .amountPaise(bonus)
+                    .runningBalancePaise(wallet.getPostedBalancePaise())
+                    .idempotencyKey(idemp + "-BONUS")
+                    .createdAt(now)
+                    .build());
 
-    @Transactional
-    public void recordEmailSend(User user, long count) {
-        if (user == null || count <= 0) return;
-        WalletAccount wallet = getOrCreateWallet(user);
-        // FRD E-01..E-03: Email is always free & unblocked even when wallet is deactivated.
-        wallet.setEmailSentToday(wallet.getEmailSentToday() + count);
-        wallet.setEmailSentMonth(wallet.getEmailSentMonth() + count);
-        walletAccountRepository.save(wallet);
-    }
-
-    @Transactional
-    public Map<String, Object> refundUnits(User user, String originalChargeRef, long units, String trigger) {
-        WalletAccount wallet = getOrCreateWallet(user);
-        WalletTransaction original = walletTransactionRepository
-                .findByWalletIdAndReferenceId(wallet.getId(), originalChargeRef)
-                .orElseThrow(() -> new IllegalArgumentException("Original consumption reference not found: " + originalChargeRef));
-
-        if (!"CONSUMPTION".equals(original.getRecordKind()) || !"SUCCESSFUL".equals(original.getStatus())) {
-            throw new IllegalStateException("Only successful consumption transactions can be refunded");
+            creditLotRepository.save(WalletCreditLot.builder()
+                    .wallet(wallet)
+                    .sourceTxRef(bonusRef)
+                    .lotType("BONUS")
+                    .originalPaise(bonus)
+                    .remainingPaise(bonus)
+                    .reservedPaise(0L)
+                    .expiresAt(now.plusDays(wallet.getCreditValidityDays()))
+                    .expired(false)
+                    .createdAt(now)
+                    .build());
         }
-        long refundableRemaining = original.getUnits() - original.getRefundedUnits();
-        if (units <= 0 || units > refundableRemaining) {
-            throw new IllegalStateException("Invalid refund units requested. Remaining refundable: " + refundableRemaining);
-        }
-
-        // FRD BR-11 & BR-13: Credited back to same Channel+Type (no expiry extension); works even if wallet deactivated
-        WalletBalance balance = walletBalanceRepository
-                .findForUpdate(wallet.getId(), original.getChannel(), original.getMessageType())
-                .orElseThrow(() -> new IllegalStateException("Balance bucket missing"));
-        long after = balance.getUnits() + units;
-        balance.setUnits(after);
-        walletBalanceRepository.save(balance);
-
-        original.setRefundedUnits(original.getRefundedUnits() + units);
-        walletTransactionRepository.save(original);
-
-        String rfdRef = nextRef("RFD");
-        WalletTransaction refundTx = walletTransactionRepository.save(WalletTransaction.builder()
-                .wallet(wallet)
-                .recordKind("REFUND")
-                .referenceId(rfdRef)
-                .channel(original.getChannel())
-                .messageType(original.getMessageType())
-                .units(units)
-                .amountInr(0L)
-                .originalChargeRef(originalChargeRef)
-                .refundTrigger(trigger != null ? trigger.toUpperCase() : "SEND_FAILURE")
-                .sourceId(original.getSourceId())
-                .status("SUCCESSFUL")
-                .balanceAfter(after)
-                .createdAt(nowIst())
-                .build());
 
         return Map.of(
                 "success", true,
-                "message", String.format("Refunded %,d %s · %s unit(s) under %s",
-                        units, channelLabel(original.getChannel()), typeLabel(original.getMessageType()), rfdRef),
-                "transaction", toTransactionDto(refundTx)
+                "credited", true,
+                "receiptRef", ref,
+                "message", "Payment captured · Wallet credited (" + ref + ")",
+                "overview", getOverview(actor, wallet.getOrganization().getId())
         );
     }
 
     @Transactional
-    public Map<String, Object> toggleWalletActive(User user) {
-        WalletAccount wallet = getOrCreateWallet(user);
-        wallet.setActive(!wallet.isActive());
-        walletAccountRepository.save(wallet);
-        return getOverview(user);
-    }
-
-    @Transactional
-    public Map<String, Object> dismissBanner(User user) {
-        WalletAccount wallet = getOrCreateWallet(user);
-        wallet.setBannerDismissed(true);
-        walletAccountRepository.save(wallet);
-        return Map.of("success", true);
-    }
-
-    @Transactional
-    public Map<String, Object> updateLimits(UUID targetUserId, String channel, String messageType,
-                                            Long lowBalanceThreshold, Long dailyLimit, Long monthlyLimit) {
-        User target = userRepository.findById(targetUserId)
-                .orElseThrow(() -> new IllegalArgumentException("User not found: " + targetUserId));
-        WalletAccount wallet = getOrCreateWallet(target);
-        WalletBalance bal = walletBalanceRepository
-                .findForUpdate(wallet.getId(), channel.toUpperCase(), messageType.toUpperCase())
-                .orElseThrow(() -> new IllegalArgumentException("Balance bucket not found"));
-
-        if (lowBalanceThreshold != null && lowBalanceThreshold >= 0) bal.setLowBalanceThreshold(lowBalanceThreshold);
-        if (dailyLimit != null && dailyLimit >= 0) bal.setDailyLimit(dailyLimit);
-        if (monthlyLimit != null && monthlyLimit >= 0) bal.setMonthlyLimit(monthlyLimit);
-        walletBalanceRepository.save(bal);
-
-        return getOverview(target);
-    }
-
-    @Transactional
-    public Map<String, Object> toggleNegativeDemo(User user) {
-        WalletAccount wallet = getOrCreateWallet(user);
-        WalletBalance bal = walletBalanceRepository
-                .findForUpdate(wallet.getId(), "WHATSAPP", "ASIGN")
-                .orElseThrow();
-        if (bal.getUnits() >= 0) {
-            bal.setUnits(-1200L);
-            bal.setExpiryDate(todayIst().plusDays(45));
-        } else {
-            bal.setUnits(8500L);
+    public Map<String, Object> submitManualRequest(User actor, UUID requestedOrgId, String paymentRef,
+                                                   long amountPaise, String proofNote) {
+        OrgWallet wallet = resolveOrgWallet(actor, requestedOrgId);
+        if (amountPaise <= 0) {
+            throw new IllegalArgumentException("Enter a positive INR amount.");
         }
-        walletBalanceRepository.save(bal);
-        return getOverview(user);
+        String cleanRef = paymentRef != null ? paymentRef.trim() : "";
+        if (cleanRef.isEmpty()) {
+            throw new IllegalArgumentException("Payment reference is required.");
+        }
+        if (manualRequestRepository.findByWalletIdAndPaymentRefIgnoreCase(wallet.getId(), cleanRef).isPresent()) {
+            throw new IllegalArgumentException("Duplicate payment reference (" + cleanRef + "). Already submitted.");
+        }
+
+        boolean adminRec = isMasterAdminRole(actor);
+        if (adminRec && (proofNote == null || proofNote.isBlank())) {
+            throw new IllegalArgumentException("Master Admin must enter a reason/proof note when recording on behalf of client.");
+        }
+
+        manualRequestRepository.save(WalletManualRequest.builder()
+                .wallet(wallet)
+                .paymentRef(cleanRef)
+                .amountPaise(amountPaise)
+                .proofNote(proofNote != null ? proofNote.trim() : "")
+                .submittedByEmail(actor.getEmail())
+                .submittedByAdmin(adminRec)
+                .status("PENDING")
+                .createdAt(nowIst())
+                .build());
+
+        if (adminRec) {
+            logAudit(wallet, actor.getEmail(), "Submitted fallback request " + cleanRef,
+                    "Pending manual review", "Amount ₹" + String.format("%.2f", amountPaise / 100.0), proofNote);
+        }
+
+        return Map.of(
+                "success", true,
+                "message", "Submitted (" + cleanRef + ") · Awaiting Master Admin approval.",
+                "overview", getOverview(actor, wallet.getOrganization().getId())
+        );
     }
 
     @Transactional
-    public Map<String, Object> loadAcmeDemoData(User user) {
-        WalletAccount wallet = getOrCreateWallet(user);
-        LocalDate today = todayIst();
+    public Map<String, Object> decideManualRequest(User actor, UUID requestedOrgId, UUID requestId,
+                                                   boolean approve, String reason) {
+        if (!isMasterAdminRole(actor)) {
+            throw new SecurityException("Only Master Admin can approve or reject manual requests.");
+        }
+        if (reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("Decision requires a mandatory reason.");
+        }
+        WalletManualRequest req = manualRequestRepository.findById(requestId)
+                .orElseThrow(() -> new IllegalArgumentException("Manual request not found"));
+        OrgWallet wallet = lockWallet(req.getWallet().getId());
+
+        if (!"PENDING".equalsIgnoreCase(req.getStatus())) {
+            throw new IllegalStateException("Already decided (" + req.getStatus() + "). Processed requests cannot be changed.");
+        }
+
         LocalDateTime now = nowIst();
+        String cleanReason = reason.trim();
+        req.setStatus(approve ? "APPROVED" : "REJECTED");
+        req.setDecisionReason(cleanReason);
+        req.setDecidedByEmail(actor.getEmail());
+        req.setDecidedAt(now);
+        manualRequestRepository.save(req);
 
-        wallet.setActive(true);
-        wallet.setCreditLimit(5000L);
-        wallet.setEmailSentToday(128L);
-        wallet.setEmailSentMonth(3420L);
-        wallet.setLastEmailResetDate(today);
-        wallet.setBannerDismissed(false);
-        walletAccountRepository.save(wallet);
+        if (approve) {
+            long amt = req.getAmountPaise();
+            long before = wallet.getPostedBalancePaise();
+            String ref = nextLedgerRef(wallet);
+            wallet.setPostedBalancePaise(before + amt);
+            orgWalletRepository.save(wallet);
 
-        // Clean existing transactions for this demo reset and populate exact FRD balances (= 42,500 total units)
-        walletTransactionRepository.deleteByWalletId(wallet.getId());
+            ledgerRepository.save(WalletLedgerEntry.builder()
+                    .wallet(wallet)
+                    .referenceId(ref)
+                    .entryType("Recharge")
+                    .activityName("Manual recharge")
+                    .details(req.getPaymentRef() + " · " + cleanReason)
+                    .actorEmail(actor.getEmail())
+                    .branchOrSource("Manual Fallback")
+                    .amountPaise(amt)
+                    .runningBalancePaise(wallet.getPostedBalancePaise())
+                    .reason(cleanReason)
+                    .idempotencyKey("MAN-" + req.getId())
+                    .createdAt(now)
+                    .build());
 
-        setBal(wallet, "WHATSAPP", "SSIGN", 8500L, today.plusDays(62), 1000L, 15000L, 300000L, 1420L, 42150L, today);
-        setBal(wallet, "WHATSAPP", "ASIGN", 6500L, today.plusDays(7), 1000L, 10000L, 200000L, 310L, 8400L, today);
-        setBal(wallet, "WHATSAPP", "NOTIFICATION", 9000L, today.plusDays(80), 5000L, 25000L, 500000L, 980L, 26500L, today);
-        setBal(wallet, "SMS", "SSIGN", 1500L, today.plusDays(120), 2000L, 30000L, 600000L, 450L, 19800L, today); // Triggers Low Balance W-01 (<2000)
-        setBal(wallet, "SMS", "ASIGN", 5000L, today.plusDays(55), 2000L, 20000L, 300000L, 120L, 3900L, today);
-        setBal(wallet, "SMS", "NOTIFICATION", 12000L, today.plusDays(140), 5000L, 25000L, 500000L, 620L, 21400L, today);
+            creditLotRepository.save(WalletCreditLot.builder()
+                    .wallet(wallet)
+                    .sourceTxRef(ref)
+                    .lotType("RECHARGE")
+                    .originalPaise(amt)
+                    .remainingPaise(amt)
+                    .reservedPaise(0L)
+                    .expiresAt(now.plusDays(wallet.getCreditValidityDays()))
+                    .expired(false)
+                    .createdAt(now)
+                    .build());
 
-        List<WalletTransaction> seedTx = List.of(
-                // Recharges (including pre-cutover Legacy examples & negative settlement example)
-                WalletTransaction.builder().wallet(wallet).recordKind("RECHARGE").referenceId("RCH-2026-8412")
-                        .channel("WHATSAPP").messageType("SSIGN").packageName("WhatsApp SSign Starter").units(10000L)
-                        .amountInr(9000L).appliedToOutstanding(0L).paymentRef("pay_RZp8921Klm4").status("SUCCESSFUL")
-                        .balanceAfter(8500L).createdAt(now.minusDays(1).withHour(14).withMinute(20)).build(),
-                WalletTransaction.builder().wallet(wallet).recordKind("RECHARGE").referenceId("RCH-2026-8390")
-                        .channel("WHATSAPP").messageType("ASIGN").packageName("WhatsApp ASign Starter").units(1000L)
-                        .amountInr(25000L).appliedToOutstanding(400L).paymentRef("pay_RZp7740Bvx9").status("SUCCESSFUL")
-                        .balanceAfter(6500L).createdAt(now.minusDays(4).withHour(11).withMinute(10)).build(),
-                WalletTransaction.builder().wallet(wallet).recordKind("RECHARGE").referenceId("RCH-2026-8205")
-                        .channel("SMS").messageType("NOTIFICATION").packageName("SMS Notification Bulk").units(50000L)
-                        .amountInr(12500L).appliedToOutstanding(0L).paymentRef("pay_RZp5122Mno1").status("SUCCESSFUL")
-                        .balanceAfter(12000L).createdAt(now.minusDays(9).withHour(16).withMinute(45)).build(),
-                WalletTransaction.builder().wallet(wallet).recordKind("RECHARGE").referenceId("RCH-2026-7991")
-                        .channel("WHATSAPP").messageType("SSIGN").legacyType("Promotional").packageName("WhatsApp Promotional Pack (Legacy)").units(10000L)
-                        .amountInr(9000L).appliedToOutstanding(0L).paymentRef("pay_RZp1044Legacy1").status("SUCCESSFUL")
-                        .balanceAfter(10000L).createdAt(now.minusDays(22).withHour(10).withMinute(15)).build(),
-                WalletTransaction.builder().wallet(wallet).recordKind("RECHARGE").referenceId("RCH-2026-7988")
-                        .channel("SMS").messageType("NOTIFICATION").legacyType("OTP").packageName("SMS OTP Pack (Legacy)").units(25000L)
-                        .amountInr(6250L).appliedToOutstanding(0L).paymentRef("pay_RZp1002Failed").status("FAILED")
-                        .failureReason("Gateway timeout during UPI capture; no amount settled.").createdAt(now.minusDays(24).withHour(9).withMinute(30)).build(),
+            logAudit(wallet, actor.getEmail(), "Approved manual request " + req.getPaymentRef(),
+                    fmtPaise(before), fmtPaise(wallet.getPostedBalancePaise()), cleanReason);
+        } else {
+            logAudit(wallet, actor.getEmail(), "Rejected manual request " + req.getPaymentRef(),
+                    "Pending", "Rejected", cleanReason);
+        }
 
-                // Consumptions across past 14 days
-                WalletTransaction.builder().wallet(wallet).recordKind("CONSUMPTION").referenceId("CON-9831")
-                        .channel("WHATSAPP").messageType("SSIGN").units(1420L).sourceId("CMP-7821").sourceKind("CAMPAIGN")
-                        .refundedUnits(0L).status("SUCCESSFUL").balanceAfter(8500L).createdAt(now.minusHours(3)).build(),
-                WalletTransaction.builder().wallet(wallet).recordKind("CONSUMPTION").referenceId("CON-9824")
-                        .channel("WHATSAPP").messageType("NOTIFICATION").units(980L).sourceId("DOC-OTP-441").sourceKind("API")
-                        .refundedUnits(42L).status("SUCCESSFUL").balanceAfter(9000L).createdAt(now.minusHours(6)).build(),
-                WalletTransaction.builder().wallet(wallet).recordKind("CONSUMPTION").referenceId("CON-9810")
-                        .channel("SMS").messageType("SSIGN").units(1850L).sourceId("CMP-7790").sourceKind("CAMPAIGN")
-                        .refundedUnits(1850L).status("SUCCESSFUL").balanceAfter(1500L).createdAt(now.minusDays(2).withHour(15).withMinute(5)).build(),
-                WalletTransaction.builder().wallet(wallet).recordKind("CONSUMPTION").referenceId("CON-9794")
-                        .channel("WHATSAPP").messageType("ASIGN").units(310L).sourceId("AADHAAR-FLOW-92").sourceKind("API")
-                        .refundedUnits(0L).status("SUCCESSFUL").balanceAfter(6500L).createdAt(now.minusDays(3).withHour(13).withMinute(40)).build(),
-                WalletTransaction.builder().wallet(wallet).recordKind("CONSUMPTION").referenceId("CON-9775")
-                        .channel("SMS").messageType("NOTIFICATION").units(1240L).sourceId("OTP-BATCH-22").sourceKind("API")
-                        .refundedUnits(0L).status("SUCCESSFUL").balanceAfter(12000L).createdAt(now.minusDays(5).withHour(18).withMinute(0)).build(),
-                WalletTransaction.builder().wallet(wallet).recordKind("CONSUMPTION").referenceId("CON-9750")
-                        .channel("SMS").messageType("ASIGN").units(6000L).sourceId("CMP-7710").sourceKind("CAMPAIGN")
-                        .refundedUnits(0L).status("FAILED").failureReason("Insufficient balance and credit line floor reached. Recharge to continue.")
-                        .createdAt(now.minusDays(7).withHour(12).withMinute(25)).build(),
-                WalletTransaction.builder().wallet(wallet).recordKind("CONSUMPTION").referenceId("CON-9712")
-                        .channel("WHATSAPP").messageType("SSIGN").legacyType("Promotional").units(2100L).sourceId("CMP-7501").sourceKind("CAMPAIGN")
-                        .refundedUnits(0L).status("SUCCESSFUL").balanceAfter(9920L).createdAt(now.minusDays(10).withHour(11).withMinute(12)).build(),
-                WalletTransaction.builder().wallet(wallet).recordKind("CONSUMPTION").referenceId("CON-9690")
-                        .channel("SMS").messageType("NOTIFICATION").legacyType("OTP").units(1640L).sourceId("OTP-LEGACY-09").sourceKind("API")
-                        .refundedUnits(0L).status("SUCCESSFUL").balanceAfter(13240L).createdAt(now.minusDays(12).withHour(17).withMinute(45)).build(),
-
-                // Refunds
-                WalletTransaction.builder().wallet(wallet).recordKind("REFUND").referenceId("RFD-4421")
-                        .channel("WHATSAPP").messageType("NOTIFICATION").units(42L).originalChargeRef("CON-9824")
-                        .refundTrigger("UNDELIVERABLE").sourceId("DOC-OTP-441").status("SUCCESSFUL")
-                        .balanceAfter(9000L).createdAt(now.minusHours(5)).build(),
-                WalletTransaction.builder().wallet(wallet).recordKind("REFUND").referenceId("RFD-4409")
-                        .channel("SMS").messageType("SSIGN").units(1850L).originalChargeRef("CON-9810")
-                        .refundTrigger("CANCELLED_CAMPAIGN").sourceId("CMP-7790").status("SUCCESSFUL")
-                        .balanceAfter(1500L).createdAt(now.minusDays(2).withHour(15).withMinute(35)).build(),
-                WalletTransaction.builder().wallet(wallet).recordKind("REFUND").referenceId("RFD-4382")
-                        .channel("SMS").messageType("NOTIFICATION").legacyType("OTP").units(120L).originalChargeRef("CON-9690")
-                        .refundTrigger("SEND_FAILURE").sourceId("OTP-LEGACY-09").status("SUCCESSFUL")
-                        .balanceAfter(12120L).createdAt(now.minusDays(11).withHour(10).withMinute(0)).build()
+        return Map.of(
+                "success", true,
+                "message", approve ? "Approved · Wallet credited." : "Rejected · Client notified with reason.",
+                "overview", getOverview(actor, wallet.getOrganization().getId())
         );
-
-        walletTransactionRepository.saveAll(seedTx);
-        return getOverview(user);
     }
 
-    private void setBal(WalletAccount wallet, String ch, String tp, long units, LocalDate expiry,
-                        long threshold, long dailyLim, long monthlyLim, long usedToday, long usedMonth, LocalDate resetDate) {
-        WalletBalance bal = walletBalanceRepository.findByWalletIdAndChannelAndMessageType(wallet.getId(), ch, tp).orElseThrow();
-        bal.setUnits(units);
-        bal.setExpiryDate(expiry);
-        bal.setLowBalanceThreshold(threshold);
-        bal.setDailyLimit(dailyLim);
-        bal.setMonthlyLimit(monthlyLim);
-        bal.setUsedToday(usedToday);
-        bal.setUsedThisMonth(usedMonth);
-        bal.setLastUsageResetDate(resetDate);
-        walletBalanceRepository.save(bal);
+    /**
+     * FRD Section 05 & 06: Quote -> Reserve -> Execute/Simulate -> Settle or Keep Pending.
+     */
+    @Transactional
+    public Map<String, Object> executeSignatureCall(User actor, UUID requestedOrgId, String methodChoice,
+                                                    String apiResult, String documentRef, String signerRef,
+                                                    String customAttemptKey) {
+        if ("LOCAL_FAIL".equalsIgnoreCase(apiResult)) {
+            return Map.of(
+                    "success", true,
+                    "charged", false,
+                    "message", "Blocked locally · No charge incurred (₹0.00)."
+            );
+        }
+
+        OrgWallet wallet = lockWallet(resolveOrgWallet(actor, requestedOrgId).getId());
+        runExpirySweepInternal(wallet);
+
+        List<String> methods = "BOTH".equalsIgnoreCase(methodChoice)
+                ? List.of("AADHAAR", "SIMPLE")
+                : List.of("AADHAAR".equalsIgnoreCase(methodChoice) ? "AADHAAR" : "SIMPLE");
+
+        // 1. Calculate combined quote incl. tax
+        long totalNeeded = 0L;
+        List<long[]> quotes = new ArrayList<>();
+        for (String m : methods) {
+            long base = "AADHAAR".equals(m) ? wallet.getAadhaarRatePaise() : wallet.getSimpleRatePaise();
+            long tax = calculateTaxPaise(base, wallet.getTaxPercent());
+            long total = base + tax;
+            quotes.add(new long[]{base, tax, total});
+            totalNeeded += total;
+        }
+
+        long available = wallet.getAvailableBalancePaise();
+        if (available < totalNeeded) {
+            long shortfall = totalNeeded - available;
+            throw new IllegalStateException("Insufficient balance · Shortfall: " + fmtPaise(shortfall)
+                    + ". Available: " + fmtPaise(available) + ", Required: " + fmtPaise(totalNeeded) + ". No request sent.");
+        }
+
+        LocalDateTime now = nowIst();
+        boolean isTimeout = "TIMEOUT".equalsIgnoreCase(apiResult);
+        List<String> postedRefs = new ArrayList<>();
+
+        for (int i = 0; i < methods.size(); i++) {
+            String m = methods.get(i);
+            long base = quotes.get(i)[0];
+            long tax = quotes.get(i)[1];
+            long total = quotes.get(i)[2];
+            String attemptKey = (customAttemptKey != null && !customAttemptKey.isBlank())
+                    ? customAttemptKey + "-" + m
+                    : "ATT-" + UUID.randomUUID().toString().substring(0, 10) + "-" + m;
+
+            Optional<WalletHold> existingHold = holdRepository.findByWalletIdAndAttemptKey(wallet.getId(), attemptKey);
+            if (existingHold.isPresent()) {
+                continue; // Idempotent retry guard (FRD T03/T10)
+            }
+
+            // Step 4: Reserve funds & protect FEFO lots
+            reserveLotsFefo(wallet, total);
+            wallet.setPendingPaise(wallet.getPendingPaise() + total);
+            WalletHold hold = holdRepository.save(WalletHold.builder()
+                    .wallet(wallet)
+                    .attemptKey(attemptKey)
+                    .documentRef(documentRef)
+                    .signerRef(signerRef)
+                    .signatureMethod(m)
+                    .basePaise(base)
+                    .taxPaise(tax)
+                    .taxPercent(wallet.getTaxPercent())
+                    .totalPaise(total)
+                    .status("PENDING")
+                    .responseCode(apiResult)
+                    .createdAt(now)
+                    .build());
+
+            if (!isTimeout) {
+                String ref = settleHoldInternal(wallet, hold, apiResult, actor.getEmail());
+                postedRefs.add(ref);
+            }
+        }
+        orgWalletRepository.save(wallet);
+
+        String msg = isTimeout
+                ? "Timeout · Funds reserved as Pending awaiting reconciliation."
+                : "Charged " + fmtPaise(totalNeeded) + " (" + String.join(", ", postedRefs) + ") · Response: " + apiResult;
+
+        return Map.of(
+                "success", true,
+                "charged", !isTimeout,
+                "totalChargedPaise", totalNeeded,
+                "references", postedRefs,
+                "message", msg,
+                "overview", getOverview(actor, wallet.getOrganization().getId())
+        );
     }
 
-    private String nextRef(String prefix) {
-        int rand = ThreadLocalRandom.current().nextInt(1000, 9999);
-        return prefix + "-2026-" + rand;
+    /**
+     * Live integration helper for SignEase SigningService (deducts on real signer signature).
+     */
+    @Transactional
+    public void chargeLiveSignature(Organization org, User signerActor, String documentId, String signerEmail, boolean isAadhaar) {
+        if (org == null) return;
+        String email = signerActor != null ? signerActor.getEmail() : signerEmail;
+        String attemptKey = "LIVE-" + documentId + "-" + (signerEmail != null ? signerEmail : "signer");
+        executeSignatureCall(
+                signerActor != null ? signerActor : User.builder().email(email).organization(org).role(User.Role.SIGNER).build(),
+                org.getId(),
+                isAadhaar ? "AADHAAR" : "SIMPLE",
+                "200",
+                documentId,
+                signerEmail,
+                attemptKey
+        );
+    }
+
+    @Transactional
+    public Map<String, Object> resolveHold(User actor, UUID requestedOrgId, UUID holdId, boolean lateResponse) {
+        WalletHold hold = holdRepository.findById(holdId)
+                .orElseThrow(() -> new IllegalArgumentException("Pending reservation not found"));
+        OrgWallet wallet = lockWallet(hold.getWallet().getId());
+
+        if (!isMasterAdminRole(actor) && (actor.getOrganization() == null || !actor.getOrganization().getId().equals(wallet.getOrganization().getId()))) {
+            throw new SecurityException("Access denied.");
+        }
+        if (!"PENDING".equalsIgnoreCase(hold.getStatus())) {
+            throw new IllegalStateException("Reservation already resolved (" + hold.getStatus() + ").");
+        }
+
+        if (lateResponse) {
+            // FRD T10 & T12: Late response settles ONCE at original quoted price
+            String ref = settleHoldInternal(wallet, hold, "Late response", actor.getEmail());
+            orgWalletRepository.save(wallet);
+            return Map.of(
+                    "success", true,
+                    "message", "Charged once at original quoted price (" + ref + ").",
+                    "overview", getOverview(actor, wallet.getOrganization().getId())
+            );
+        } else {
+            // Confirmed no response: release pending hold & free protected shares
+            wallet.setPendingPaise(Math.max(0L, wallet.getPendingPaise() - hold.getTotalPaise()));
+            releaseLotsFefo(wallet, hold.getTotalPaise());
+            hold.setStatus("RELEASED");
+            hold.setSettledAt(nowIst());
+            holdRepository.save(hold);
+            orgWalletRepository.save(wallet);
+            // Sweep any lot whose protected share just released past expiry
+            runExpirySweepInternal(wallet);
+            return Map.of(
+                    "success", true,
+                    "message", "Confirmed no response · Pending funds released back to available balance.",
+                    "overview", getOverview(actor, wallet.getOrganization().getId())
+            );
+        }
+    }
+
+    private String settleHoldInternal(OrgWallet wallet, WalletHold hold, String responseCode, String actorEmail) {
+        LocalDateTime now = nowIst();
+        long total = hold.getTotalPaise();
+
+        wallet.setPendingPaise(Math.max(0L, wallet.getPendingPaise() - total));
+        wallet.setPostedBalancePaise(Math.max(0L, wallet.getPostedBalancePaise() - total));
+        consumeReservedLotsFefo(wallet, total);
+
+        hold.setStatus("SETTLED");
+        hold.setResponseCode(responseCode);
+        hold.setSettledAt(now);
+        holdRepository.save(hold);
+
+        String ref = nextLedgerRef(wallet);
+        String label = "AADHAAR".equals(hold.getSignatureMethod()) ? "Aadhaar eSign" : "Simple signature";
+        String detail = fmtPaise(hold.getBasePaise()) + " + " + fmtPaise(hold.getTaxPaise()) + " tax (" + hold.getTaxPercent() + "%) · "
+                + (responseCode != null ? responseCode : "200")
+                + (hold.getSignerRef() != null && !hold.getSignerRef().isBlank() ? " · " + hold.getSignerRef() : "");
+
+        ledgerRepository.save(WalletLedgerEntry.builder()
+                .wallet(wallet)
+                .referenceId(ref)
+                .entryType("Usage")
+                .activityName(label)
+                .details(detail)
+                .actorEmail(actorEmail)
+                .branchOrSource(hold.getDocumentRef() != null ? hold.getDocumentRef() : "Signing API")
+                .documentRef(hold.getDocumentRef())
+                .basePaise(hold.getBasePaise())
+                .taxPaise(hold.getTaxPaise())
+                .taxPercent(hold.getTaxPercent())
+                .amountPaise(-total)
+                .runningBalancePaise(wallet.getPostedBalancePaise())
+                .idempotencyKey("HOLD-" + hold.getId())
+                .createdAt(now)
+                .build());
+
+        return ref;
+    }
+
+    @Transactional
+    public Map<String, Object> savePricing(User actor, UUID requestedOrgId, long aadhaarBasePaise, long simpleBasePaise,
+                                           Integer taxPercent, long packAmountPaise, long packBonusPaise,
+                                           int validityDays, String reason) {
+        if (!isMasterAdminRole(actor)) {
+            throw new SecurityException("Only Master Admin can update pricing & packages.");
+        }
+        if (reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("Reason is mandatory for pricing changes.");
+        }
+        if (aadhaarBasePaise <= 0 || simpleBasePaise <= 0 || packAmountPaise <= 0 || packBonusPaise < 0 || validityDays <= 0) {
+            throw new IllegalArgumentException("Check amounts and validity days (must be positive).");
+        }
+
+        OrgWallet wallet = lockWallet(resolveOrgWallet(actor, requestedOrgId).getId());
+        if (taxPercent != null && taxPercent != wallet.getTaxPercent()) {
+            if (!hasTaxAuthority(actor)) {
+                throw new SecurityException("Access denied (T17): Only Super/Master Admin with Tax Authority can modify tax rates.");
+            }
+            if (taxPercent < 0 || taxPercent > 100) {
+                throw new IllegalArgumentException("Tax percent must be between 0 and 100.");
+            }
+        }
+
+        String before = String.format("Aadhaar ₹%.2f, Simple ₹%.2f, Tax %d%%, Pack ₹%.2f + ₹%.2f (%dd)",
+                wallet.getAadhaarRatePaise() / 100.0, wallet.getSimpleRatePaise() / 100.0, wallet.getTaxPercent(),
+                wallet.getPackageAmountPaise() / 100.0, wallet.getPackageBonusPaise() / 100.0, wallet.getCreditValidityDays());
+
+        wallet.setAadhaarRatePaise(aadhaarBasePaise);
+        wallet.setSimpleRatePaise(simpleBasePaise);
+        if (taxPercent != null) wallet.setTaxPercent(taxPercent);
+        wallet.setPackageAmountPaise(packAmountPaise);
+        wallet.setPackageBonusPaise(packBonusPaise);
+        wallet.setCreditValidityDays(validityDays);
+        orgWalletRepository.save(wallet);
+
+        String after = String.format("Aadhaar ₹%.2f, Simple ₹%.2f, Tax %d%%, Pack ₹%.2f + ₹%.2f (%dd)",
+                wallet.getAadhaarRatePaise() / 100.0, wallet.getSimpleRatePaise() / 100.0, wallet.getTaxPercent(),
+                wallet.getPackageAmountPaise() / 100.0, wallet.getPackageBonusPaise() / 100.0, wallet.getCreditValidityDays());
+
+        logAudit(wallet, actor.getEmail(), "Updated pricing & packages", before, after, reason.trim());
+
+        return Map.of(
+                "success", true,
+                "message", "Saved rates & package for future activity (in-flight pending calls retain original quote).",
+                "overview", getOverview(actor, wallet.getOrganization().getId())
+        );
+    }
+
+    @Transactional
+    public Map<String, Object> postCorrection(User actor, UUID requestedOrgId, String originalRef,
+                                              int actionCode, long extraPaise, String reason) {
+        if (!isMasterAdminRole(actor)) {
+            throw new SecurityException("Only Master Admin can post ledger corrections.");
+        }
+        if (reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("Mandatory reason is required before posting an adjustment.");
+        }
+
+        OrgWallet wallet = lockWallet(resolveOrgWallet(actor, requestedOrgId).getId());
+        String cleanReason = reason.trim();
+        LocalDateTime now = nowIst();
+        long deltaPaise;
+        String activity;
+        String linkRef = null;
+        WalletLedgerEntry origEntry = null;
+
+        if (actionCode == 0 || actionCode == 1) {
+            if (originalRef == null || originalRef.isBlank()) {
+                throw new IllegalArgumentException("Select an original transaction to reverse or refund.");
+            }
+            origEntry = ledgerRepository.findByWalletIdAndReferenceId(wallet.getId(), originalRef.trim())
+                    .orElseThrow(() -> new IllegalArgumentException("Original ledger entry not found: " + originalRef));
+            if (origEntry.isCorrected() || "Correction".equalsIgnoreCase(origEntry.getEntryType())) {
+                throw new IllegalStateException("Each original entry can only be corrected once.");
+            }
+            if (actionCode == 1 && !"Usage".equalsIgnoreCase(origEntry.getEntryType())) {
+                throw new IllegalArgumentException("Service charge refund is only valid for Usage debits.");
+            }
+            deltaPaise = -origEntry.getAmountPaise();
+            activity = actionCode == 0 ? "Reversal" : "Refund";
+            linkRef = origEntry.getReferenceId();
+        } else if (actionCode == 2 || actionCode == 3) {
+            if (extraPaise <= 0) {
+                throw new IllegalArgumentException("Enter a positive INR amount for Promotional credit or Cashback.");
+            }
+            deltaPaise = extraPaise;
+            activity = actionCode == 2 ? "Promotion" : "Cashback";
+        } else {
+            throw new IllegalArgumentException("Invalid correction action.");
+        }
+
+        if (wallet.getAvailableBalancePaise() + deltaPaise < 0 || wallet.getPostedBalancePaise() + deltaPaise < 0) {
+            throw new IllegalStateException("Blocked: adjustment would push wallet balance negative.");
+        }
+
+        long before = wallet.getPostedBalancePaise();
+        wallet.setPostedBalancePaise(before + deltaPaise);
+        String newRef = nextLedgerRef(wallet);
+        orgWalletRepository.save(wallet);
+
+        if (origEntry != null) {
+            origEntry.setCorrected(true);
+            ledgerRepository.save(origEntry);
+        }
+
+        ledgerRepository.save(WalletLedgerEntry.builder()
+                .wallet(wallet)
+                .referenceId(newRef)
+                .entryType("Correction")
+                .activityName(activity)
+                .details((linkRef != null ? linkRef + " · " : "") + cleanReason)
+                .actorEmail(actor.getEmail())
+                .branchOrSource("Master Admin Adjustment")
+                .basePaise(origEntry != null ? origEntry.getBasePaise() : 0L)
+                .taxPaise(origEntry != null ? origEntry.getTaxPaise() : 0L)
+                .taxPercent(origEntry != null ? origEntry.getTaxPercent() : 0)
+                .amountPaise(deltaPaise)
+                .runningBalancePaise(wallet.getPostedBalancePaise())
+                .originalRef(linkRef)
+                .reason(cleanReason)
+                .idempotencyKey("CORR-" + newRef)
+                .createdAt(now)
+                .build());
+
+        if (deltaPaise > 0) {
+            creditLotRepository.save(WalletCreditLot.builder()
+                    .wallet(wallet)
+                    .sourceTxRef(newRef)
+                    .lotType(actionCode == 2 ? "PROMOTION" : actionCode == 3 ? "CASHBACK" : "REFUND")
+                    .originalPaise(deltaPaise)
+                    .remainingPaise(deltaPaise)
+                    .reservedPaise(0L)
+                    .expiresAt(now.plusDays(wallet.getCreditValidityDays()))
+                    .expired(false)
+                    .createdAt(now)
+                    .build());
+        } else {
+            deductDirectLotsFefo(wallet, Math.abs(deltaPaise));
+        }
+
+        logAudit(wallet, actor.getEmail(), activity + (linkRef != null ? " on " + linkRef : ""),
+                fmtPaise(before), fmtPaise(wallet.getPostedBalancePaise()), cleanReason);
+
+        return Map.of(
+                "success", true,
+                "message", "Adjustment posted (" + newRef + ").",
+                "overview", getOverview(actor, wallet.getOrganization().getId())
+        );
+    }
+
+    @Transactional
+    public Map<String, Object> updateThreshold(User actor, UUID requestedOrgId, long thresholdPaise) {
+        if (thresholdPaise <= 0) {
+            throw new IllegalArgumentException("Enter a positive threshold amount.");
+        }
+        OrgWallet wallet = lockWallet(resolveOrgWallet(actor, requestedOrgId).getId());
+        long before = wallet.getLowBalanceThresholdPaise();
+        wallet.setLowBalanceThresholdPaise(thresholdPaise);
+        wallet.setLowAlertTriggered(wallet.getAvailableBalancePaise() <= thresholdPaise);
+        orgWalletRepository.save(wallet);
+
+        if (isMasterAdminRole(actor)) {
+            logAudit(wallet, actor.getEmail(), "Updated low-balance threshold",
+                    fmtPaise(before), fmtPaise(thresholdPaise), "Alert configuration");
+        }
+
+        return Map.of(
+                "success", true,
+                "message", "Low balance threshold updated to " + fmtPaise(thresholdPaise),
+                "overview", getOverview(actor, wallet.getOrganization().getId())
+        );
+    }
+
+    @Transactional
+    public Map<String, Object> runExpirySweep(User actor, UUID requestedOrgId) {
+        OrgWallet wallet = lockWallet(resolveOrgWallet(actor, requestedOrgId).getId());
+        long expiredTotal = runExpirySweepInternal(wallet);
+        return Map.of(
+                "success", true,
+                "expiredPaise", expiredTotal,
+                "message", expiredTotal > 0
+                        ? "Expired " + fmtPaise(expiredTotal) + " in unused overdue credit lots."
+                        : "No unused overdue credits to expire.",
+                "overview", getOverview(actor, wallet.getOrganization().getId())
+        );
+    }
+
+    private long runExpirySweepInternal(OrgWallet wallet) {
+        LocalDateTime now = nowIst();
+        List<WalletCreditLot> lots = creditLotRepository.findByWalletIdAndExpiredFalseOrderByExpiresAtAscCreatedAtAsc(wallet.getId());
+        long totalExpired = 0L;
+
+        for (WalletCreditLot lot : lots) {
+            if (lot.getExpiresAt().isAfter(now)) continue;
+            // FRD Section 07 & T15: Protect reserved share while pending; expire unreserved unused remainder once
+            long unused = Math.max(0L, lot.getRemainingPaise() - lot.getReservedPaise());
+            if (unused > 0) {
+                lot.setRemainingPaise(lot.getRemainingPaise() - unused);
+                wallet.setPostedBalancePaise(Math.max(0L, wallet.getPostedBalancePaise() - unused));
+                String ref = nextLedgerRef(wallet);
+                ledgerRepository.save(WalletLedgerEntry.builder()
+                        .wallet(wallet)
+                        .referenceId(ref)
+                        .entryType("Expiry")
+                        .activityName("Credit expiry")
+                        .details("Expired unused share from " + lot.getSourceTxRef() + " (" + lot.getLotType() + ")")
+                        .actorEmail("system")
+                        .branchOrSource("Expiry Job")
+                        .amountPaise(-unused)
+                        .runningBalancePaise(wallet.getPostedBalancePaise())
+                        .originalRef(lot.getSourceTxRef())
+                        .idempotencyKey("EXP-" + lot.getId() + "-" + ref)
+                        .createdAt(now)
+                        .build());
+                totalExpired += unused;
+            }
+            if (lot.getReservedPaise() == 0) {
+                lot.setExpired(true);
+            }
+            creditLotRepository.save(lot);
+        }
+        if (totalExpired > 0) {
+            orgWalletRepository.save(wallet);
+        }
+        return totalExpired;
+    }
+
+    @Transactional
+    public Map<String, Object> resetDemoSampleData(User actor, UUID requestedOrgId) {
+        OrgWallet wallet = lockWallet(resolveOrgWallet(actor, requestedOrgId).getId());
+        creditLotRepository.deleteByWalletId(wallet.getId());
+        holdRepository.deleteByWalletId(wallet.getId());
+        manualRequestRepository.deleteByWalletId(wallet.getId());
+        ledgerRepository.deleteByWalletId(wallet.getId());
+        auditRepository.deleteByWalletId(wallet.getId());
+
+        LocalDateTime now = nowIst();
+        wallet.setPostedBalancePaise(507050L); // ₹5,070.50
+        wallet.setPendingPaise(0L);
+        wallet.setLowBalanceThresholdPaise(50000L);
+        wallet.setLowAlertTriggered(false);
+        wallet.setAadhaarRatePaise(2000L);
+        wallet.setSimpleRatePaise(500L);
+        wallet.setTaxPercent(18);
+        wallet.setPackageAmountPaise(500000L);
+        wallet.setPackageBonusPaise(10000L);
+        wallet.setCreditValidityDays(90);
+        wallet.setLedgerSeq(104L);
+        orgWalletRepository.save(wallet);
+
+        // Exact 4 prototype entries matching HTML file
+        ledgerRepository.save(WalletLedgerEntry.builder()
+                .wallet(wallet).referenceId("W101").entryType("Recharge").activityName("Razorpay recharge")
+                .details("Order R-240 · Captured · 90 days").actorEmail(actor.getEmail()).branchOrSource("Razorpay")
+                .amountPaise(500000L).runningBalancePaise(500000L).idempotencyKey("DEMO-W101")
+                .createdAt(now.minusHours(4)).build());
+        ledgerRepository.save(WalletLedgerEntry.builder()
+                .wallet(wallet).referenceId("W102").entryType("Bonus").activityName("Package bonus")
+                .details("Expires in 90 days").actorEmail("system").branchOrSource("Package Bonus")
+                .amountPaise(10000L).runningBalancePaise(510000L).idempotencyKey("DEMO-W102")
+                .createdAt(now.minusHours(4).plusMinutes(1)).build());
+        ledgerRepository.save(WalletLedgerEntry.builder()
+                .wallet(wallet).referenceId("W103").entryType("Usage").activityName("Aadhaar eSign")
+                .details("₹20 + ₹3.60 tax · 200 · North · Mira").actorEmail("mira@lotus.in").branchOrSource("North Branch")
+                .basePaise(2000L).taxPaise(360L).taxPercent(18).amountPaise(-2360L).runningBalancePaise(507640L)
+                .idempotencyKey("DEMO-W103").createdAt(now.minusHours(2)).build());
+        ledgerRepository.save(WalletLedgerEntry.builder()
+                .wallet(wallet).referenceId("W104").entryType("Usage").activityName("Simple signature")
+                .details("₹5 + ₹0.90 tax · 422 · East · Jay").actorEmail("jay@lotus.in").branchOrSource("East Branch")
+                .basePaise(500L).taxPaise(90L).taxPercent(18).amountPaise(-590L).runningBalancePaise(507050L)
+                .idempotencyKey("DEMO-W104").createdAt(now.minusHours(1)).build());
+
+        // Lots reflecting remaining balances (507,050 total)
+        creditLotRepository.save(WalletCreditLot.builder()
+                .wallet(wallet).sourceTxRef("W102").lotType("BONUS").originalPaise(10000L).remainingPaise(7050L)
+                .reservedPaise(0L).expiresAt(now.plusDays(90)).expired(false).createdAt(now.minusHours(4)).build());
+        creditLotRepository.save(WalletCreditLot.builder()
+                .wallet(wallet).sourceTxRef("W101").lotType("RECHARGE").originalPaise(500000L).remainingPaise(500000L)
+                .reservedPaise(0L).expiresAt(now.plusDays(90)).expired(false).createdAt(now.minusHours(4)).build());
+
+        // Pending manual request DEMO-701
+        manualRequestRepository.save(WalletManualRequest.builder()
+                .wallet(wallet).paymentRef("DEMO-701").amountPaise(125000L).proofNote("NEFT UTR DEMO701")
+                .submittedByEmail(actor.getEmail()).submittedByAdmin(false).status("PENDING").createdAt(now.minusMinutes(30)).build());
+
+        return Map.of(
+                "success", true,
+                "message", "Sample FRD wallet data loaded (₹5,070.50).",
+                "overview", getOverview(actor, wallet.getOrganization().getId())
+        );
+    }
+
+    // ---- FEFO Lot Helpers ----
+
+    private void reserveLotsFefo(OrgWallet wallet, long amountPaise) {
+        long rem = amountPaise;
+        List<WalletCreditLot> lots = creditLotRepository.findByWalletIdAndExpiredFalseOrderByExpiresAtAscCreatedAtAsc(wallet.getId());
+        for (WalletCreditLot lot : lots) {
+            if (rem <= 0) break;
+            long spendable = lot.getSpendablePaise();
+            if (spendable <= 0) continue;
+            long take = Math.min(spendable, rem);
+            lot.setReservedPaise(lot.getReservedPaise() + take);
+            creditLotRepository.save(lot);
+            rem -= take;
+        }
+    }
+
+    private void consumeReservedLotsFefo(OrgWallet wallet, long amountPaise) {
+        long rem = amountPaise;
+        List<WalletCreditLot> lots = creditLotRepository.findByWalletIdAndExpiredFalseOrderByExpiresAtAscCreatedAtAsc(wallet.getId());
+        for (WalletCreditLot lot : lots) {
+            if (rem <= 0) break;
+            long res = lot.getReservedPaise();
+            if (res <= 0) continue;
+            long take = Math.min(res, rem);
+            lot.setReservedPaise(res - take);
+            lot.setRemainingPaise(Math.max(0L, lot.getRemainingPaise() - take));
+            creditLotRepository.save(lot);
+            rem -= take;
+        }
+    }
+
+    private void releaseLotsFefo(OrgWallet wallet, long amountPaise) {
+        long rem = amountPaise;
+        List<WalletCreditLot> lots = creditLotRepository.findByWalletIdAndExpiredFalseOrderByExpiresAtAscCreatedAtAsc(wallet.getId());
+        for (WalletCreditLot lot : lots) {
+            if (rem <= 0) break;
+            long res = lot.getReservedPaise();
+            if (res <= 0) continue;
+            long rel = Math.min(res, rem);
+            lot.setReservedPaise(res - rel);
+            creditLotRepository.save(lot);
+            rem -= rel;
+        }
+    }
+
+    private void deductDirectLotsFefo(OrgWallet wallet, long amountPaise) {
+        long rem = amountPaise;
+        List<WalletCreditLot> lots = creditLotRepository.findByWalletIdAndExpiredFalseOrderByExpiresAtAscCreatedAtAsc(wallet.getId());
+        for (WalletCreditLot lot : lots) {
+            if (rem <= 0) break;
+            long spendable = lot.getSpendablePaise();
+            if (spendable <= 0) continue;
+            long take = Math.min(spendable, rem);
+            lot.setRemainingPaise(lot.getRemainingPaise() - take);
+            creditLotRepository.save(lot);
+            rem -= take;
+        }
+    }
+
+    private OrgWallet lockWallet(UUID walletId) {
+        return orgWalletRepository.findByIdForUpdate(walletId)
+                .orElseThrow(() -> new IllegalStateException("Wallet not found"));
+    }
+
+    private String nextLedgerRef(OrgWallet wallet) {
+        long next = wallet.getLedgerSeq() + 1;
+        wallet.setLedgerSeq(next);
+        orgWalletRepository.save(wallet);
+        return "W" + next;
+    }
+
+    private void logAudit(OrgWallet wallet, String actorEmail, String action, String before, String after, String reason) {
+        auditRepository.save(WalletAuditEntry.builder()
+                .wallet(wallet)
+                .actorEmail(actorEmail)
+                .action(action)
+                .beforeState(before)
+                .afterState(after)
+                .reason(reason)
+                .createdAt(nowIst())
+                .build());
+    }
+
+    private String fmtPaise(long p) {
+        return String.format("₹%,.2f", p / 100.0);
+    }
+
+    private Map<String, Object> toLotDto(WalletCreditLot l) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", l.getId().toString());
+        m.put("sourceTxRef", l.getSourceTxRef());
+        m.put("lotType", l.getLotType());
+        m.put("originalPaise", l.getOriginalPaise());
+        m.put("remainingPaise", l.getRemainingPaise());
+        m.put("reservedPaise", l.getReservedPaise());
+        m.put("spendablePaise", l.getSpendablePaise());
+        m.put("expiresAtFormatted", l.getExpiresAt().format(IST_DATE_FMT));
+        m.put("expired", l.isExpired());
+        return m;
+    }
+
+    private Map<String, Object> toHoldDto(WalletHold h) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", h.getId().toString());
+        m.put("signatureMethod", h.getSignatureMethod());
+        m.put("label", "AADHAAR".equals(h.getSignatureMethod()) ? "Aadhaar eSign" : "Simple signature");
+        m.put("totalPaise", h.getTotalPaise());
+        m.put("basePaise", h.getBasePaise());
+        m.put("taxPaise", h.getTaxPaise());
+        m.put("documentRef", h.getDocumentRef());
+        m.put("createdAtFormatted", h.getCreatedAt().format(IST_FMT) + " IST");
+        return m;
+    }
+
+    private Map<String, Object> toManualDto(WalletManualRequest r) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", r.getId().toString());
+        m.put("paymentRef", r.getPaymentRef());
+        m.put("amountPaise", r.getAmountPaise());
+        m.put("proofNote", r.getProofNote() != null ? r.getProofNote() : "");
+        m.put("submittedByEmail", r.getSubmittedByEmail());
+        m.put("submittedByAdmin", r.isSubmittedByAdmin());
+        m.put("status", r.getStatus());
+        m.put("decisionReason", r.getDecisionReason() != null ? r.getDecisionReason() : "");
+        m.put("createdAtFormatted", r.getCreatedAt().format(IST_FMT) + " IST");
+        return m;
+    }
+
+    private Map<String, Object> toLedgerDto(WalletLedgerEntry e) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", e.getId().toString());
+        m.put("referenceId", e.getReferenceId());
+        m.put("entryType", e.getEntryType());
+        m.put("activityName", e.getActivityName());
+        m.put("details", e.getDetails() != null ? e.getDetails() : "");
+        m.put("actorEmail", e.getActorEmail() != null ? e.getActorEmail() : "");
+        m.put("branchOrSource", e.getBranchOrSource() != null ? e.getBranchOrSource() : "");
+        m.put("basePaise", e.getBasePaise());
+        m.put("taxPaise", e.getTaxPaise());
+        m.put("taxPercent", e.getTaxPercent());
+        m.put("amountPaise", e.getAmountPaise());
+        m.put("runningBalancePaise", e.getRunningBalancePaise());
+        m.put("originalRef", e.getOriginalRef());
+        m.put("corrected", e.isCorrected());
+        m.put("reason", e.getReason());
+        m.put("createdAt", e.getCreatedAt() != null ? e.getCreatedAt().toString() : "");
+        m.put("createdAtFormatted", e.getCreatedAt() != null ? e.getCreatedAt().format(IST_FMT) + " IST" : "");
+        return m;
+    }
+
+    private Map<String, Object> toAuditDto(WalletAuditEntry a) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", a.getId().toString());
+        m.put("actorEmail", a.getActorEmail());
+        m.put("action", a.getAction());
+        m.put("beforeState", a.getBeforeState() != null ? a.getBeforeState() : "");
+        m.put("afterState", a.getAfterState() != null ? a.getAfterState() : "");
+        m.put("reason", a.getReason() != null ? a.getReason() : "");
+        m.put("createdAtFormatted", a.getCreatedAt() != null ? a.getCreatedAt().format(IST_FMT) + " IST" : "");
+        return m;
     }
 }

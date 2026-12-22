@@ -375,51 +375,79 @@ export const api = {
         });
     },
 
-    // Messaging & E-Sign Wallet Endpoints (FRD Wallet Billing)
-    getWalletOverview() {
-        return this.request('/wallet/overview');
+    // Organisation Prepaid INR Wallet Endpoints (FRD v1.0)
+    getWalletOverview(orgId = null) {
+        const qs = orgId ? `?orgId=${encodeURIComponent(orgId)}` : '';
+        return this.request(`/wallet/overview${qs}`);
     },
 
-    getWalletHistory(kind, filters = {}) {
-        const params = new URLSearchParams({ kind });
-        if (filters.search) params.set('search', filters.search);
-        if (filters.channel && filters.channel !== 'ALL') params.set('channel', filters.channel);
-        if (filters.messageType && filters.messageType !== 'ALL') params.set('messageType', filters.messageType);
-        if (filters.status && filters.status !== 'ALL') params.set('status', filters.status);
-        if (filters.refundState && filters.refundState !== 'ALL') params.set('refundState', filters.refundState);
-        if (filters.dateFrom) params.set('dateFrom', filters.dateFrom);
-        if (filters.dateTo) params.set('dateTo', filters.dateTo);
-        if (filters.sortDir) params.set('sortDir', filters.sortDir);
-        return this.request(`/wallet/history?${params.toString()}`);
-    },
-
-    rechargeWallet(packageId, paymentRef = '') {
+    razorpayRecharge(payload) {
         return this.request('/wallet/recharge', {
             method: 'POST',
-            body: JSON.stringify({ packageId, paymentRef })
+            body: JSON.stringify(payload)
         });
     },
 
-    toggleWalletStatus() {
-        return this.request('/wallet/toggle-status', { method: 'POST' });
-    },
-
-    dismissWalletBanner() {
-        return this.request('/wallet/dismiss-banner', { method: 'POST' });
-    },
-
-    loadWalletAcmeDemo() {
-        return this.request('/wallet/demo/load-acme', { method: 'POST' });
-    },
-
-    toggleWalletNegativeDemo() {
-        return this.request('/wallet/demo/toggle-negative', { method: 'POST' });
-    },
-
-    adminUpdateWalletLimits(userId, payload) {
-        return this.request(`/admin/wallet/${userId}/limits`, {
+    submitManualWalletRequest(payload) {
+        return this.request('/wallet/manual-requests', {
             method: 'POST',
             body: JSON.stringify(payload)
+        });
+    },
+
+    decideManualWalletRequest(id, payload) {
+        return this.request(`/wallet/manual-requests/${id}/decide`, {
+            method: 'POST',
+            body: JSON.stringify(payload)
+        });
+    },
+
+    simulateWalletSign(payload) {
+        return this.request('/wallet/simulate-sign', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+        });
+    },
+
+    resolveWalletHold(id, payload) {
+        return this.request(`/wallet/holds/${id}/resolve`, {
+            method: 'POST',
+            body: JSON.stringify(payload)
+        });
+    },
+
+    saveWalletPricing(payload) {
+        return this.request('/wallet/pricing', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+        });
+    },
+
+    postWalletCorrection(payload) {
+        return this.request('/wallet/corrections', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+        });
+    },
+
+    updateWalletThreshold(payload) {
+        return this.request('/wallet/threshold', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+        });
+    },
+
+    runWalletExpirySweep(orgId = null) {
+        return this.request('/wallet/expiry-sweep', {
+            method: 'POST',
+            body: JSON.stringify({ orgId })
+        });
+    },
+
+    resetWalletDemo(orgId = null) {
+        return this.request('/wallet/reset-demo', {
+            method: 'POST',
+            body: JSON.stringify({ orgId })
         });
     }
 };
