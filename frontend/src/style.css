@@ -1733,18 +1733,26 @@ footer {
 }
 .se-esw-shell {
     background: #f4f7fc;
-    min-height: calc(100vh - 120px);
+    min-height: calc(100vh - 64px);
+    width: 100%;
     color: #182944;
-    padding-bottom: 40px;
+    padding-bottom: 48px;
+}
+.se-esw-shell.se-esw-fullscreen {
+    position: fixed;
+    inset: 0;
+    z-index: 1080;
+    overflow-y: auto;
+    min-height: 100vh;
 }
 [data-theme="dark"] .se-esw-shell {
-    background: var(--bg-body);
-    color: var(--text-main);
+    background: #0b1220;
+    color: #e2e8f0;
 }
 .se-esw-topbar {
     background: #ffffff;
     border-bottom: 1px solid #dfe6f1;
-    padding: 14px max(4%, (100% - 1120px) / 2);
+    padding: 14px clamp(16px, 3vw, 44px);
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1770,7 +1778,7 @@ footer {
 .se-esw-subnav {
     background: #ffffff;
     border-bottom: 1px solid #dfe6f1;
-    padding: 8px max(4%, (100% - 1120px) / 2);
+    padding: 8px clamp(16px, 3vw, 44px);
     display: flex;
     align-items: center;
     gap: 4px;
@@ -1778,8 +1786,9 @@ footer {
 }
 [data-theme="dark"] .se-esw-topbar,
 [data-theme="dark"] .se-esw-subnav {
-    background: var(--bg-card);
-    border-color: var(--border-color);
+    background: #111a2e;
+    border-color: #1f2d47;
+    color: #e2e8f0;
 }
 .se-esw-tabbtn {
     border: none;
@@ -1793,20 +1802,22 @@ footer {
     cursor: pointer;
     transition: background 0.15s ease, color 0.15s ease;
 }
-[data-theme="dark"] .se-esw-tabbtn { color: var(--text-muted); }
+[data-theme="dark"] .se-esw-tabbtn { color: #94a3b8; }
 .se-esw-tabbtn:hover,
 .se-esw-tabbtn.active {
     color: #164bcf;
     background: #eaf0ff;
 }
+[data-theme="dark"] .se-esw-tabbtn:hover,
 [data-theme="dark"] .se-esw-tabbtn.active {
-    background: rgba(37, 99, 235, 0.22);
+    background: rgba(59, 130, 246, 0.22);
     color: #93c5fd;
 }
 .se-esw-main {
-    max-width: 1160px;
+    width: 100%;
+    max-width: 100%;
     margin: 0 auto;
-    padding: 24px 20px;
+    padding: 24px clamp(16px, 3vw, 44px);
 }
 .se-esw-notice {
     background: #e2f7f1;
@@ -1821,6 +1832,16 @@ footer {
     background: #fee2e2;
     color: #991b1b;
 }
+[data-theme="dark"] .se-esw-notice {
+    background: rgba(16, 185, 129, 0.16);
+    color: #6ee7b7;
+    border: 1px solid rgba(16, 185, 129, 0.3);
+}
+[data-theme="dark"] .se-esw-notice.err {
+    background: rgba(239, 68, 68, 0.16);
+    color: #fca5a5;
+    border: 1px solid rgba(239, 68, 68, 0.3);
+}
 .se-esw-tag {
     background: #e2f7f1;
     color: #086451;
@@ -1828,6 +1849,10 @@ footer {
     border-radius: 8px;
     font-size: 13px;
     font-weight: 600;
+}
+[data-theme="dark"] .se-esw-tag {
+    background: rgba(16, 185, 129, 0.16);
+    color: #6ee7b7;
 }
 .se-esw-grid {
     display: grid;
@@ -1848,14 +1873,29 @@ footer {
     overflow-x: auto;
 }
 [data-theme="dark"] .se-esw-card {
-    background: var(--bg-card);
-    border-color: var(--border-color);
+    background: #111a2e;
+    border-color: #1f2d47;
+    color: #e2e8f0;
+}
+[data-theme="dark"] .se-esw-card .form-control,
+[data-theme="dark"] .se-esw-card .form-select,
+[data-theme="dark"] .se-esw-topbar .form-select {
+    background: #0b1220;
+    border-color: #273859;
+    color: #e2e8f0;
+}
+[data-theme="dark"] .se-esw-card .text-muted,
+[data-theme="dark"] .se-esw-shell .text-muted {
+    color: #94a3b8 !important;
 }
 .se-esw-hero {
     background: radial-gradient(circle at 100% 0, #4281ff, transparent 52%), linear-gradient(120deg, #112b78, #2055dc) !important;
     color: #ffffff !important;
     border: none !important;
     padding: 28px;
+}
+[data-theme="dark"] .se-esw-hero {
+    background: radial-gradient(circle at 100% 0, #3b82f6, transparent 55%), linear-gradient(125deg, #0d1f57, #1d4ed8) !important;
 }
 .se-esw-hero small {
     color: #d4e4ff !important;
@@ -1890,6 +1930,9 @@ footer {
     margin: 14px 0 32px;
     border-bottom: 1px solid #dfe6f1;
 }
+[data-theme="dark"] .se-esw-bars {
+    border-bottom-color: #273859;
+}
 .se-esw-bars > div {
     background: #bbd1ff;
     border-radius: 6px 6px 0 0;
@@ -1897,8 +1940,14 @@ footer {
     position: relative;
     transition: height 0.25s ease;
 }
+[data-theme="dark"] .se-esw-bars > div {
+    background: #334e85;
+}
 .se-esw-bars > div:last-child {
     background: #2454da;
+}
+[data-theme="dark"] .se-esw-bars > div:last-child {
+    background: #3b82f6;
 }
 .se-esw-bars small {
     position: absolute;
@@ -1908,6 +1957,9 @@ footer {
     text-align: center;
     font-size: 12px;
     color: #607089;
+}
+[data-theme="dark"] .se-esw-bars small {
+    color: #94a3b8;
 }
 .se-esw-table {
     width: 100%;
@@ -1922,7 +1974,7 @@ footer {
 }
 [data-theme="dark"] .se-esw-table th,
 [data-theme="dark"] .se-esw-table td {
-    border-color: var(--border-color);
+    border-color: #1f2d47;
 }
 .se-esw-table th {
     font-weight: 500;
@@ -1930,14 +1982,15 @@ footer {
     background: #f6f8fc;
 }
 [data-theme="dark"] .se-esw-table th {
-    background: rgba(148, 163, 184, 0.08);
-    color: var(--text-muted);
+    background: #17233b;
+    color: #94a3b8;
 }
 .se-esw-table td:last-child, .se-esw-table th:last-child {
     text-align: right;
 }
 .se-esw-green { color: #08745c; font-weight: 700; }
-.se-esw-form { max-width: 640px; margin: 16px auto !important; }
+[data-theme="dark"] .se-esw-green { color: #34d399; }
+.se-esw-form { max-width: 780px; margin: 16px auto !important; }
 .se-esw-btn {
     border: 1px solid #d6dfed;
     background: #ffffff;
@@ -1948,7 +2001,17 @@ footer {
     font-size: 14px;
     cursor: pointer;
 }
+[data-theme="dark"] .se-esw-btn {
+    background: #17233b;
+    border-color: #293b5f;
+    color: #e2e8f0;
+}
 .se-esw-btn:hover { color: #164bcf; background: #eaf0ff; border-color: #c7d6ff; }
+[data-theme="dark"] .se-esw-btn:hover {
+    background: rgba(59, 130, 246, 0.22);
+    border-color: #3b82f6;
+    color: #93c5fd;
+}
 .se-esw-btn.primary {
     background: #2053dc;
     color: #ffffff;
@@ -1956,6 +2019,11 @@ footer {
 }
 .se-esw-btn.primary:hover { background: #143999; color: #ffffff; }
 .se-esw-btn.active { background: #eaf0ff; color: #164bcf; border-color: #bcd0ff; }
+[data-theme="dark"] .se-esw-btn.active {
+    background: rgba(59, 130, 246, 0.25);
+    color: #93c5fd;
+    border-color: #3b82f6;
+}
 @media print {
     .se-esw-topbar, .se-esw-subnav, .se-esw-notice, .no-print { display: none !important; }
     .se-esw-card { overflow: visible; border: 1px solid #ccc; }
