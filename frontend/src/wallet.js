@@ -2,12 +2,12 @@ import { api } from './api.js';
 
 const wState = {
     overview: null,
-    viewAsAdmin: false, // Only switchable when user.isMasterAdmin === true
+    viewAsAdmin: false,
     selectedOrgId: null,
     pageIdx: 0,
     notice: '',
     noticeErr: false,
-    filterType: '', // '' | 'Recharge' | 'Usage' | 'Correction' | 'Bonus' | 'Expiry'
+    filterType: '', // '' | 'Recharge' | 'Usage' | 'Other'
     searchTerm: ''
 };
 
@@ -157,7 +157,7 @@ function drawScreen(container, showToast) {
     const ov = wState.overview;
     if (!ov) return;
 
-    const admin = ov.isMasterAdmin && wState.viewAsAdmin;
+    const admin = Boolean(ov.canSwitchRole || ov.isMasterAdmin) && wState.viewAsAdmin;
     const tabs = admin
         ? ['Overview', 'Manual requests', 'Pricing & packages', 'Corrections', 'Statement', 'Audit log']
         : ['Overview', 'Recharge', 'Test signatures', 'Statement', 'Alerts'];
@@ -455,7 +455,11 @@ function drawScreen(container, showToast) {
     if (p === (admin ? 4 : 3)) {
         const q = (wState.searchTerm || '').trim().toLowerCase();
         const filteredRows = ledger.filter(x => {
-            if (wState.filterType && x.entryType !== wState.filterType) return false;
+            if (wState.filterType === 'Other') {
+                if (x.entryType === 'Recharge' || x.entryType === 'Usage') return false;
+            } else if (wState.filterType && x.entryType !== wState.filterType) {
+                return false;
+            }
             if (q && !(String(x.referenceId).toLowerCase().includes(q)
                     || String(x.activityName).toLowerCase().includes(q)
                     || String(x.details).toLowerCase().includes(q))) return false;
@@ -476,7 +480,7 @@ function drawScreen(container, showToast) {
                 </p>
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 no-print">
                     <div class="d-flex flex-wrap gap-1">
-                        ${['', 'Recharge', 'Usage', 'Bonus', 'Correction', 'Expiry'].map(t => `
+                        ${['', 'Recharge', 'Usage', 'Other'].map(t => `
                             <button class="se-esw-btn ${wState.filterType === t ? 'active' : ''}" data-stmt-filter="${esc(t)}">${t || 'All'}</button>
                         `).join('')}
                     </div>
@@ -530,19 +534,19 @@ function drawScreen(container, showToast) {
                 <div class="se-esw-brand">
                     <span class="se-esw-badge-i">&#x223F;</span>eSign &nbsp;/&nbsp; Wallet
                 </div>
-                ${ov.isMasterAdmin ? `
-                    <div class="d-flex align-items-center flex-wrap gap-2">
-                        <select class="form-select form-select-sm w-auto" aria-label="View as" id="wRoleSelect">
+                <div class="d-flex align-items-center flex-wrap gap-2">
+                    ${(ov.canSwitchRole || ov.isMasterAdmin) ? `
+                        <select class="form-select form-select-sm w-auto fw-semibold" aria-label="View as" id="wRoleSelect">
                             <option value="0" ${!wState.viewAsAdmin ? 'selected' : ''}>Client Admin</option>
                             <option value="1" ${wState.viewAsAdmin ? 'selected' : ''}>Master Admin</option>
                         </select>
-                        ${(ov.organizations && ov.organizations.length) ? `
-                            <select class="form-select form-select-sm w-auto" aria-label="Organisation" id="wOrgSelect">
-                                ${ov.organizations.map(o => `<option value="${esc(o.id)}" ${o.id === ov.organizationId ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}
-                            </select>
-                        ` : ''}
-                    </div>
-                ` : ''}
+                    ` : ''}
+                    ${(ov.isMasterAdmin && ov.organizations && ov.organizations.length) ? `
+                        <select class="form-select form-select-sm w-auto" aria-label="Organisation" id="wOrgSelect">
+                            ${ov.organizations.map(o => `<option value="${esc(o.id)}" ${o.id === ov.organizationId ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}
+                        </select>
+                    ` : ''}
+                </div>
             </div>
 
             <nav class="se-esw-subnav">
@@ -595,10 +599,17 @@ function bindEvents(container, showToast) {
     const roleSel = container.querySelector('#wRoleSelect');
     if (roleSel) {
         roleSel.addEventListener('change', () => {
-            wState.viewAsAdmin = roleSel.value === '1';
+            const switchingToAdmin = roleSel.value === '1';
+            wState.viewAsAdmin = switchingToAdmin;
             wState.pageIdx = 0;
-            setNotice('');
+            const roleTitle = switchingToAdmin ? 'Master Admin' : 'Client Admin';
+            const popMsg = switchingToAdmin
+                ? 'Switched to Master Admin view: Manual requests, Pricing & packages, Corrections, Statement, and Audit log are now active.'
+                : 'Switched to Client Admin view: Overview, Recharge, Test signatures, Statement, and Alerts are now active.';
+            setNotice(popMsg, false);
             drawScreen(container, showToast);
+            showRoleSwitchPopup(roleTitle, popMsg, switchingToAdmin);
+            if (showToast) showToast(popMsg, 'info');
         });
     }
 
@@ -782,7 +793,11 @@ function bindEvents(container, showToast) {
         csvBtn.addEventListener('click', () => {
             const q = (wState.searchTerm || '').trim().toLowerCase();
             const rows = (ov.ledger || []).filter(x => {
-                if (wState.filterType && x.entryType !== wState.filterType) return false;
+                if (wState.filterType === 'Other') {
+                    if (x.entryType === 'Recharge' || x.entryType === 'Usage') return false;
+                } else if (wState.filterType && x.entryType !== wState.filterType) {
+                    return false;
+                }
                 if (q && !(String(x.referenceId).toLowerCase().includes(q)
                         || String(x.activityName).toLowerCase().includes(q)
                         || String(x.details).toLowerCase().includes(q))) return false;
@@ -853,4 +868,31 @@ function openReceiptModal(tx, ov) {
     `;
     document.body.appendChild(wrap.firstElementChild);
     new window.bootstrap.Modal(document.getElementById('seEswReceiptModal')).show();
+}
+
+function showRoleSwitchPopup(roleTitle, message, isMaster) {
+    let existing = document.getElementById('seEswRoleSwitchModal');
+    if (existing) existing.remove();
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `
+        <div class="modal fade" id="seEswRoleSwitchModal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered modal-sm">
+                <div class="modal-content rounded-4 border-0 shadow-lg">
+                    <div class="modal-body p-4 text-center">
+                        <div class="mx-auto mb-3 d-flex align-items-center justify-content-center rounded-circle"
+                             style="width:52px;height:52px;background:${isMaster ? 'rgba(13,110,253,0.14)' : 'rgba(16,185,129,0.14)'};color:${isMaster ? 'var(--primary)' : 'var(--success)'};">
+                            <i class="fa-solid fa-${isMaster ? 'user-shield' : 'user-tie'} fs-4"></i>
+                        </div>
+                        <h6 class="fw-bold mb-1">Changed to ${esc(roleTitle)}</h6>
+                        <p class="small text-muted mb-3">${esc(message)}</p>
+                        <button type="button" class="btn btn-primary btn-sm rounded-pill px-4 fw-semibold" data-bs-dismiss="modal">OK</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(wrap.firstElementChild);
+    const modalEl = document.getElementById('seEswRoleSwitchModal');
+    const modal = new window.bootstrap.Modal(modalEl);
+    modal.show();
 }

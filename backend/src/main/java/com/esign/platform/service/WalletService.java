@@ -38,9 +38,16 @@ public class WalletService {
         return user.getRole() == User.Role.MASTER_ADMIN || user.getRole() == User.Role.ADMIN;
     }
 
+    public boolean canOperateWalletAdmin(User user, OrgWallet wallet) {
+        if (isMasterAdminRole(user)) return true;
+        return user != null && user.getOrganization() != null
+                && wallet != null && wallet.getOrganization() != null
+                && user.getOrganization().getId().equals(wallet.getOrganization().getId());
+    }
+
     public boolean hasTaxAuthority(User user) {
         // FRD T17: Only Master Admin (Super Admin / MASTER_ADMIN) holds Manage Tax authority;
-        // standard ADMIN acts as ordinary Master Admin with read-only tax.
+        // standard ADMIN / org users act with read-only tax.
         return user != null && user.getRole() == User.Role.MASTER_ADMIN;
     }
 
@@ -133,7 +140,7 @@ public class WalletService {
         List<WalletCreditLot> lots = creditLotRepository.findByWalletIdOrderByExpiresAtAscCreatedAtAsc(wallet.getId());
         List<WalletHold> pendingHolds = holdRepository.findByWalletIdAndStatusOrderByCreatedAtDesc(wallet.getId(), "PENDING");
         List<WalletManualRequest> manualRequests = manualRequestRepository.findByWalletIdOrderByCreatedAtDesc(wallet.getId());
-        List<WalletAuditEntry> auditLogs = isMasterAdminRole(actor)
+        List<WalletAuditEntry> auditLogs = canOperateWalletAdmin(actor, wallet)
                 ? auditRepository.findByWalletIdOrderByCreatedAtDesc(wallet.getId())
                 : List.of();
 
@@ -186,6 +193,7 @@ public class WalletService {
         resp.put("actorEmail", actor.getEmail());
         resp.put("actorRole", actor.getRole().name());
         resp.put("isMasterAdmin", isMasterAdminRole(actor));
+        resp.put("canSwitchRole", canOperateWalletAdmin(actor, wallet));
         resp.put("hasTaxAuthority", hasTaxAuthority(actor));
         resp.put("organizations", orgOptions);
 
@@ -372,15 +380,15 @@ public class WalletService {
     @Transactional
     public Map<String, Object> decideManualRequest(User actor, UUID requestedOrgId, UUID requestId,
                                                    boolean approve, String reason) {
-        if (!isMasterAdminRole(actor)) {
-            throw new SecurityException("Only Master Admin can approve or reject manual requests.");
-        }
         if (reason == null || reason.isBlank()) {
             throw new IllegalArgumentException("Decision requires a mandatory reason.");
         }
         WalletManualRequest req = manualRequestRepository.findById(requestId)
                 .orElseThrow(() -> new IllegalArgumentException("Manual request not found"));
         OrgWallet wallet = lockWallet(req.getWallet().getId());
+        if (!canOperateWalletAdmin(actor, wallet)) {
+            throw new SecurityException("Only Master Admin can approve or reject manual requests.");
+        }
 
         if (!"PENDING".equalsIgnoreCase(req.getStatus())) {
             throw new IllegalStateException("Already decided (" + req.getStatus() + "). Processed requests cannot be changed.");
@@ -642,7 +650,8 @@ public class WalletService {
     public Map<String, Object> savePricing(User actor, UUID requestedOrgId, long aadhaarBasePaise, long simpleBasePaise,
                                            Integer taxPercent, long packAmountPaise, long packBonusPaise,
                                            int validityDays, String reason) {
-        if (!isMasterAdminRole(actor)) {
+        OrgWallet wallet = lockWallet(resolveOrgWallet(actor, requestedOrgId).getId());
+        if (!canOperateWalletAdmin(actor, wallet)) {
             throw new SecurityException("Only Master Admin can update pricing & packages.");
         }
         if (reason == null || reason.isBlank()) {
@@ -651,8 +660,6 @@ public class WalletService {
         if (aadhaarBasePaise <= 0 || simpleBasePaise <= 0 || packAmountPaise <= 0 || packBonusPaise < 0 || validityDays <= 0) {
             throw new IllegalArgumentException("Check amounts and validity days (must be positive).");
         }
-
-        OrgWallet wallet = lockWallet(resolveOrgWallet(actor, requestedOrgId).getId());
         if (taxPercent != null && taxPercent != wallet.getTaxPercent()) {
             if (!hasTaxAuthority(actor)) {
                 throw new SecurityException("Access denied (T17): Only Super/Master Admin with Tax Authority can modify tax rates.");
@@ -690,14 +697,13 @@ public class WalletService {
     @Transactional
     public Map<String, Object> postCorrection(User actor, UUID requestedOrgId, String originalRef,
                                               int actionCode, long extraPaise, String reason) {
-        if (!isMasterAdminRole(actor)) {
+        OrgWallet wallet = lockWallet(resolveOrgWallet(actor, requestedOrgId).getId());
+        if (!canOperateWalletAdmin(actor, wallet)) {
             throw new SecurityException("Only Master Admin can post ledger corrections.");
         }
         if (reason == null || reason.isBlank()) {
             throw new IllegalArgumentException("Mandatory reason is required before posting an adjustment.");
         }
-
-        OrgWallet wallet = lockWallet(resolveOrgWallet(actor, requestedOrgId).getId());
         String cleanReason = reason.trim();
         LocalDateTime now = nowIst();
         long deltaPaise;
