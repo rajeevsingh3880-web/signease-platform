@@ -2923,11 +2923,23 @@ async function renderReports(container) {
     container.innerHTML = `<div class="p-5 text-center"><i class="fa-solid fa-spinner fa-spin fs-2 text-primary"></i><div class="mt-2 text-muted">Loading report analytics...</div></div>`;
 
     try {
-        const docs = await api.getDocuments('ALL');
+        const isMaster = state.user?.role === 'MASTER_ADMIN';
+        const docs = isMaster ? await api.getAdminReports() : await api.getDocuments('ALL');
         const allDocs = Array.isArray(docs) ? docs : [];
+
+        // Distinct uploaders for Master Admin filter dropdown
+        const ownerMap = new Map();
+        if (isMaster) {
+            allDocs.forEach(d => {
+                if (d.ownerEmail) {
+                    ownerMap.set(d.ownerEmail, `${d.ownerName || d.ownerEmail} (${d.ownerEmail})`);
+                }
+            });
+        }
 
         let activeTimeframe = 'ALL';
         let activeStatus = 'ALL';
+        let activeOwner = 'ALL';
         let searchQuery = '';
         let customStart = '';
         let customEnd = '';
@@ -2964,7 +2976,9 @@ async function renderReports(container) {
                             </span>
                         </div>
                         <h3 class="fw-bold mb-1" style="letter-spacing: -0.5px;">${t('reportGeneration')}</h3>
-                        <p class="text-muted small mb-0">Generate and export filtered document datasets with signature status, audit metadata, and cryptographic hashes.</p>
+                        <p class="text-muted small mb-0">${isMaster
+                            ? 'Complete platform report across all users, organizations, uploaded document types, and sealed PDF downloads.'
+                            : 'Generate and export filtered document datasets with signature status, audit metadata, and cryptographic hashes.'}</p>
                     </div>
                     <div class="d-flex align-items-center gap-2">
                         <button type="button" id="exportReportCsvBtn" class="btn btn-pill btn-pill-primary shadow-sm px-4">
@@ -3012,18 +3026,25 @@ async function renderReports(container) {
                                 </div>
                             </div>
 
-                            <!-- Status Dropdown & Search -->
+                            <!-- Status, Owner & Search -->
                             <div class="col-lg-5">
-                                <div class="d-flex align-items-center gap-2">
-                                    <select class="form-select form-select-sm" id="reportStatusSelect" style="max-width: 170px;">
-                                        <option value="ALL">All Statuses</option>
-                                        <option value="COMPLETED">Completed & Sealed</option>
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    ${isMaster ? `
+                                        <select class="form-select form-select-sm" id="reportOwnerSelect" style="max-width: 190px;">
+                                            <option value="ALL">All Users (${ownerMap.size})</option>
+                                            ${Array.from(ownerMap.entries()).map(([email, label]) => `<option value="${email}">${label}</option>`).join('')}
+                                        </select>
+                                    ` : ''}
+                                    <select class="form-select form-select-sm" id="reportStatusSelect" style="max-width: 165px;">
+                                        <option value="ALL">All Types &amp; Status</option>
+                                        <option value="COMPLETED">Completed &amp; Sealed</option>
                                         <option value="PENDING">Awaiting Signature</option>
                                         <option value="DRAFT">Drafts</option>
+                                        <option value="DECLINED">Declined / Cancelled</option>
                                     </select>
-                                    <div class="position-relative flex-grow-1">
+                                    <div class="position-relative flex-grow-1" style="min-width: 140px;">
                                         <i class="fa-solid fa-magnifying-glass search-icon-wrap" style="top: 50%; transform: translateY(-50%); font-size: 0.8rem;"></i>
-                                        <input type="text" id="reportSearchInput" class="search-input-pill py-1 ps-4" style="height: 34px; font-size: 0.85rem;" placeholder="Search in report...">
+                                        <input type="text" id="reportSearchInput" class="search-input-pill py-1 ps-4" style="height: 34px; font-size: 0.85rem;" placeholder="${isMaster ? 'Search doc, user, org...' : 'Search in report...'}">
                                     </div>
                                 </div>
                             </div>
@@ -3075,13 +3096,15 @@ async function renderReports(container) {
                         <table class="table-custom">
                             <thead>
                                 <tr>
-                                    <th>DOCUMENT ID & NAME</th>
+                                    <th>DOCUMENT ID &amp; NAME</th>
+                                    ${isMaster ? '<th>UPLOADED BY</th>' : ''}
                                     <th>STATUS</th>
                                     <th>SIGNERS / PARTIES</th>
                                     <th>CREATED DATE</th>
                                     <th>COMPLETED DATE</th>
-                                    <th>PAGES & SIZE</th>
-                                    <th class="text-end">HASH (SHA-256)</th>
+                                    <th>PAGES &amp; SIZE</th>
+                                    <th>HASH (SHA-256)</th>
+                                    <th class="text-end">DOWNLOAD PDF</th>
                                 </tr>
                             </thead>
                             <tbody id="reportTableBody">
@@ -3128,18 +3151,27 @@ async function renderReports(container) {
                     }
                 }
 
-                // 2. Status
+                // 2. Owner filter (Master Admin)
+                if (isMaster && activeOwner !== 'ALL') {
+                    if (!d.ownerEmail || d.ownerEmail !== activeOwner) return false;
+                }
+
+                // 3. Status
                 if (activeStatus === 'COMPLETED' && d.status !== 'COMPLETED') return false;
                 if (activeStatus === 'PENDING' && (d.status !== 'SENT' && d.status !== 'IN_PROGRESS' && d.status !== 'PENDING')) return false;
                 if (activeStatus === 'DRAFT' && d.status !== 'DRAFT') return false;
+                if (activeStatus === 'DECLINED' && (d.status !== 'DECLINED' && d.status !== 'CANCELLED')) return false;
 
-                // 3. Search query
+                // 4. Search query
                 if (searchQuery.trim()) {
                     const q = searchQuery.toLowerCase().trim();
                     const titleMatch = d.title && d.title.toLowerCase().includes(q);
                     const idMatch = d.id && d.id.toLowerCase().includes(q);
                     const fileMatch = d.fileName && d.fileName.toLowerCase().includes(q);
-                    if (!titleMatch && !idMatch && !fileMatch) return false;
+                    const ownerMatch = (d.ownerName && d.ownerName.toLowerCase().includes(q))
+                        || (d.ownerEmail && d.ownerEmail.toLowerCase().includes(q))
+                        || (d.organization && d.organization.toLowerCase().includes(q));
+                    if (!titleMatch && !idMatch && !fileMatch && !ownerMatch) return false;
                 }
 
                 return true;
@@ -3180,10 +3212,10 @@ async function renderReports(container) {
             if (filtered.length === 0) {
                 tbody.innerHTML = `
                     <tr>
-                        <td colspan="7" class="text-center py-5 text-muted">
+                        <td colspan="${isMaster ? 9 : 8}" class="text-center py-5 text-muted">
                             <div class="mb-3"><i class="fa-regular fa-file-excel fs-1 opacity-50"></i></div>
                             <h6 class="fw-semibold text-main">No records match the current report criteria</h6>
-                            <p class="small text-muted mb-0">Try adjusting your timeframe, status filter, or search keywords.</p>
+                            <p class="small text-muted mb-0">Try adjusting your timeframe, user/status filter, or search keywords.</p>
                         </td>
                     </tr>
                 `;
@@ -3193,29 +3225,37 @@ async function renderReports(container) {
             tbody.innerHTML = filtered.map(d => {
                 const statusPill = d.status === 'COMPLETED'
                     ? `<span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1"><i class="fa-solid fa-circle-check me-1"></i> Completed & Sealed</span>`
-                    : (d.status === 'DECLINED'
-                        ? `<span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2 py-1"><i class="fa-solid fa-ban me-1"></i> Declined</span>`
+                    : (d.status === 'DECLINED' || d.status === 'CANCELLED'
+                        ? `<span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2 py-1"><i class="fa-solid fa-ban me-1"></i> ${d.status}</span>`
                         : (d.status === 'SENT' || d.status === 'IN_PROGRESS'
                             ? `<span class="badge bg-warning-subtle text-warning border border-warning-subtle rounded-pill px-2 py-1"><i class="fa-solid fa-clock me-1"></i> Awaiting Signature</span>`
                             : `<span class="badge bg-secondary-subtle text-secondary border rounded-pill px-2 py-1">Draft</span>`));
 
                 const createdStr = d.createdAt ? new Date(d.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
                 const completedStr = d.completedAt ? new Date(d.completedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : (d.status === 'COMPLETED' ? 'Sealed' : '—');
-                const signers = (d.signers && Array.isArray(d.signers))
+                const signers = (d.signers && Array.isArray(d.signers) && d.signers.length > 0)
                     ? d.signers.map(s => s.name || s.email).join(', ')
-                    : (d.uploadedBy?.fullName || state.user?.fullName || 'Self');
+                    : (d.ownerName || state.user?.fullName || 'Self');
                 const hash = d.finalHash || d.originalHash || 'Pending';
                 const shortHash = hash.length > 16 ? hash.substring(0, 8) + '...' + hash.substring(hash.length - 6) : hash;
                 const sizeKb = d.fileSize ? Math.round(d.fileSize / 1024) + ' KB' : '—';
+                const isSealed = d.status === 'COMPLETED' || Boolean(d.sealed);
+                const safeFile = (d.title || d.fileName || 'document').replace(/[^a-zA-Z0-9_-]/g, '_');
 
                 return `
                     <tr>
                         <td>
                             <div class="fw-bold text-main">${d.title || d.fileName || 'Untitled Document'}</div>
-                            <div class="small text-muted font-monospace" style="font-size: 0.72rem;">#SE-${(d.id || '').substring(0, 8)}</div>
+                            <div class="small text-muted font-monospace" style="font-size: 0.72rem;">#SE-${(d.id || '').substring(0, 8)} &bull; ${d.fileName || 'PDF'}</div>
                         </td>
+                        ${isMaster ? `
+                            <td>
+                                <div class="fw-semibold small text-main">${d.ownerName || 'Unknown'}</div>
+                                <div class="text-muted" style="font-size:0.72rem;">${d.ownerEmail || ''} &bull; <span class="text-primary">${d.organization || ''}</span></div>
+                            </td>
+                        ` : ''}
                         <td>${statusPill}</td>
-                        <td class="small text-muted" style="max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                        <td class="small text-muted" style="max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${signers}">
                             ${signers}
                         </td>
                         <td class="small text-muted">${createdStr}</td>
@@ -3223,8 +3263,19 @@ async function renderReports(container) {
                         <td class="small text-muted">
                             ${d.pages || d.pageCount || 1} pgs &bull; ${sizeKb}
                         </td>
-                        <td class="text-end">
+                        <td>
                             <span class="font-monospace small text-primary" title="${hash}">${shortHash}</span>
+                        </td>
+                        <td class="text-end">
+                            ${isSealed ? `
+                                <button type="button" onclick="window.downloadDoc('${d.id}', true, 'SEALED_${safeFile}.pdf')" class="btn btn-pill btn-sm btn-success text-white px-3 fw-semibold" title="Download Tamper-Evident Sealed PDF">
+                                    <i class="fa-solid fa-file-shield me-1"></i> Sealed PDF
+                                </button>
+                            ` : `
+                                <button type="button" onclick="window.downloadDoc('${d.id}', false, '${safeFile}.pdf')" class="btn btn-pill btn-pill-outline btn-sm px-3" title="Download Uploaded PDF">
+                                    <i class="fa-solid fa-download me-1"></i> Download PDF
+                                </button>
+                            `}
                         </td>
                     </tr>
                 `;
@@ -3242,7 +3293,12 @@ async function renderReports(container) {
             const headers = [
                 'Document ID',
                 'Document Title',
+                'File Name',
+                'Uploaded By',
+                'Uploader Email',
+                'Organization',
                 'Status',
+                'Sealed',
                 'Signers / Parties',
                 'Created Date',
                 'Completed Date',
@@ -3262,15 +3318,20 @@ async function renderReports(container) {
                 const createdStr = d.createdAt ? new Date(d.createdAt).toISOString() : '';
                 const completedStr = d.completedAt ? new Date(d.completedAt).toISOString() : (d.status === 'COMPLETED' ? 'Sealed' : '');
                 const sizeKb = d.fileSize ? Math.round(d.fileSize / 1024) : 0;
-                const signers = (d.signers && Array.isArray(d.signers))
+                const signers = (d.signers && Array.isArray(d.signers) && d.signers.length > 0)
                     ? d.signers.map(s => `${s.name || ''} <${s.email || ''}> [${s.status || ''}]`).join('; ')
-                    : (d.uploadedBy?.fullName || state.user?.fullName || 'Self');
+                    : (d.ownerName || state.user?.fullName || 'Self');
                 const hash = d.finalHash || d.originalHash || 'N/A';
 
                 return [
                     escapeCsv(d.id),
                     escapeCsv(d.title || d.fileName || 'Untitled Document'),
+                    escapeCsv(d.fileName || ''),
+                    escapeCsv(d.ownerName || state.user?.fullName || ''),
+                    escapeCsv(d.ownerEmail || state.user?.email || ''),
+                    escapeCsv(d.organization || state.user?.organization || ''),
                     escapeCsv(statusText),
+                    escapeCsv((d.status === 'COMPLETED' || d.sealed) ? 'Yes' : 'No'),
                     escapeCsv(signers),
                     escapeCsv(createdStr),
                     escapeCsv(completedStr),
@@ -3328,6 +3389,14 @@ async function renderReports(container) {
                 }
                 updateReportView();
                 showToast('Custom report timeframe applied!');
+            };
+        }
+
+        const ownerSelect = document.getElementById('reportOwnerSelect');
+        if (ownerSelect) {
+            ownerSelect.onchange = (e) => {
+                activeOwner = e.target.value;
+                updateReportView();
             };
         }
 

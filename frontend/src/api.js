@@ -299,6 +299,10 @@ export const api = {
         return this.request(`/admin/documents?page=${page}&size=${size}`);
     },
 
+    getAdminReports() {
+        return this.request('/admin/reports');
+    },
+
     // Embedded Document Editor & Versioning
     openDocumentInEditor(id) {
         return this.request(`/editor/documents/${id}`);
