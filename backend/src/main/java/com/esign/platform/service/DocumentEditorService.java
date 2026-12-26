@@ -46,7 +46,7 @@ public class DocumentEditorService {
             throw new IllegalStateException("Unauthorized access.");
         }
         boolean isOwner = doc.getUploadedBy() != null && doc.getUploadedBy().getId().equals(user.getId());
-        boolean isSuperAdmin = user.getRole() == User.Role.MASTER_ADMIN || user.getRole() == User.Role.ADMIN;
+        boolean isSuperAdmin = user.getRole() == User.Role.MASTER_ADMIN;
         boolean isSameOrgAdmin = user.getRole() == User.Role.COMPANY_ADMIN
                 && doc.getOrganization() != null && user.getOrganization() != null
                 && doc.getOrganization().getId().equals(user.getOrganization().getId());

@@ -125,7 +125,7 @@ public class ApiDocumentController {
                 : List.of();
 
         boolean isOwner = doc.getUploadedBy() != null && doc.getUploadedBy().getId().equals(currentUser.getId());
-        boolean isSuperAdmin = currentUser.getRole() == User.Role.MASTER_ADMIN || currentUser.getRole() == User.Role.ADMIN;
+        boolean isSuperAdmin = currentUser.getRole() == User.Role.MASTER_ADMIN;
         boolean isInvitedSigner = currentUser.getEmail() != null && signers.stream()
                 .anyMatch(s -> s.getSignerEmail() != null && s.getSignerEmail().equalsIgnoreCase(currentUser.getEmail().trim()));
         if (!isOwner && !isSuperAdmin && !isInvitedSigner) {

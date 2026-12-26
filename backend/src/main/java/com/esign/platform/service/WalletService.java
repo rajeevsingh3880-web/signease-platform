@@ -35,7 +35,7 @@ public class WalletService {
 
     public boolean isMasterAdminRole(User user) {
         if (user == null || user.getRole() == null) return false;
-        return user.getRole() == User.Role.MASTER_ADMIN || user.getRole() == User.Role.ADMIN;
+        return user.getRole() == User.Role.MASTER_ADMIN || user.getRole() == User.Role.COMPANY_ADMIN;
     }
 
     public boolean canOperateWalletAdmin(User user, OrgWallet wallet) {

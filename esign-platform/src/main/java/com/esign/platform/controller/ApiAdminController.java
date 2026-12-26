@@ -17,7 +17,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/admin")
-@PreAuthorize("hasAnyRole('ADMIN', 'MASTER_ADMIN', 'COMPANY_ADMIN')")
+@PreAuthorize("hasAnyRole('MASTER_ADMIN', 'COMPANY_ADMIN')")
 @RequiredArgsConstructor
 @CrossOrigin(origins = "*")
 @Transactional(readOnly = true)

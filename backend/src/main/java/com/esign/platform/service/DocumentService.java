@@ -154,7 +154,6 @@ public class DocumentService {
     public void cancelDocument(UUID id, User user, String ipAddress, String userAgent) {
         Document doc = getDocumentById(id);
         boolean isAdmin = user != null && (
-            user.getRole() == User.Role.ADMIN ||
             user.getRole() == User.Role.MASTER_ADMIN ||
             user.getRole() == User.Role.COMPANY_ADMIN
         );

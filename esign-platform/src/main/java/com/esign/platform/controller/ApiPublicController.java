@@ -89,7 +89,7 @@ public class ApiPublicController {
             try {
                 String systemPrompt = "You are SignEase AI Guider, an official helpful assistant inside the SignEase e-Signature SaaS platform. "
                         + "Platform features: Account registration with Email OTP & password match check; Login & Email OTP password recovery; "
-                        + "4-tier B2B roles (MASTER_ADMIN, COMPANY_ADMIN, CUSTOMER_ADMIN, CLIENT); "
+                        + "Two primary admin roles (MASTER_ADMIN, COMPANY_ADMIN) alongside SIGNER and VIEWER user accounts; "
                         + "Embedded DOCX & PDF Document Editor (#/editor) with Word/PDF import/export, version history, and version freeze on signing; "
                         + "Reusable legal templates (#/templates: MSA, NDA, Offer Letter, Vendor Agreement, Commercial Lease, Founder IP); "
                         + "Upload & Send (#/send) with Delivery Channel auto-syncing to OTP (Email OTP, WhatsApp OTP, Aadhaar e-Sign), and Allowed Signature Mode restrictions (Draw Only, Type Only, Upload Only, Aadhaar Only, or All); "

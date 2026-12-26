@@ -298,8 +298,13 @@ async function render() {
                             <ul class="dropdown-menu dropdown-menu-end shadow border-0 mt-1" style="border-radius: 12px; min-width: 200px;">
                                 <li><a class="dropdown-item py-2" href="#/profile"><i class="fa-solid fa-user-circle me-2 text-primary"></i> ${t('myProfile')}</a></li>
                                 <li><a class="dropdown-item py-2" href="#/dashboard"><i class="fa-solid fa-chart-line me-2 text-muted"></i> ${t('dashboard')}</a></li>
-                                <li><a class="dropdown-item py-2" href="#/documents"><i class="fa-regular fa-folder me-2 text-muted"></i> ${t('documents')}</a></li>
-                                <li><a class="dropdown-item py-2" href="#/reports"><i class="fa-solid fa-file-csv me-2 text-muted"></i> ${t('reportGeneration')}</a></li>
+                                ${state.user?.role !== 'MASTER_ADMIN' ? `
+                                    <li><a class="dropdown-item py-2" href="#/documents"><i class="fa-regular fa-folder me-2 text-muted"></i> ${t('documents')}</a></li>
+                                    <li><a class="dropdown-item py-2" href="#/reports"><i class="fa-solid fa-file-csv me-2 text-muted"></i> ${t('reportGeneration')}</a></li>
+                                ` : `
+                                    <li><a class="dropdown-item py-2" href="#/reports"><i class="fa-solid fa-file-csv me-2 text-muted"></i> ${t('reportGeneration')}</a></li>
+                                    <li><a class="dropdown-item py-2" href="#/admin"><i class="fa-solid fa-shield me-2 text-danger"></i> ${t('admin')}</a></li>
+                                `}
                                 <li><a class="dropdown-item py-2" href="#/wallet"><i class="fa-solid fa-wallet me-2 text-primary"></i> eSign Wallet</a></li>
                                 <li><hr class="dropdown-divider"></li>
                                 <li>
@@ -332,22 +337,24 @@ async function render() {
                     <a class="sidebar-nav-link ${path === 'dashboard' ? 'active' : ''}" href="javascript:void(0)" onclick="window.navigateFromSidebar('#/dashboard')">
                         <i class="fa-solid fa-chart-pie me-2 text-primary"></i> ${t('dashboard')}
                     </a>
-                    <a class="sidebar-nav-link ${path === 'documents' ? 'active' : ''}" href="javascript:void(0)" onclick="window.navigateFromSidebar('#/documents')">
-                        <i class="fa-regular fa-folder me-2 text-primary"></i> ${t('documents')}
-                    </a>
-                    <a class="sidebar-nav-link ${path === 'templates' ? 'active' : ''}" href="javascript:void(0)" onclick="window.navigateFromSidebar('#/templates')">
-                        <i class="fa-solid fa-layer-group me-2 text-primary"></i> ${t('templates')}
-                    </a>
-                    <a class="sidebar-nav-link ${path.startsWith('editor') ? 'active' : ''}" href="javascript:void(0)" onclick="window.navigateFromSidebar('#/editor')">
-                        <i class="fa-solid fa-file-pen me-2 text-primary"></i> ${t('documentEditor') || 'Document Editor'}
-                    </a>
+                    ${state.user?.role !== 'MASTER_ADMIN' ? `
+                        <a class="sidebar-nav-link ${path === 'documents' ? 'active' : ''}" href="javascript:void(0)" onclick="window.navigateFromSidebar('#/documents')">
+                            <i class="fa-regular fa-folder me-2 text-primary"></i> ${t('documents')}
+                        </a>
+                        <a class="sidebar-nav-link ${path === 'templates' ? 'active' : ''}" href="javascript:void(0)" onclick="window.navigateFromSidebar('#/templates')">
+                            <i class="fa-solid fa-layer-group me-2 text-primary"></i> ${t('templates')}
+                        </a>
+                        <a class="sidebar-nav-link ${path.startsWith('editor') ? 'active' : ''}" href="javascript:void(0)" onclick="window.navigateFromSidebar('#/editor')">
+                            <i class="fa-solid fa-file-pen me-2 text-primary"></i> ${t('documentEditor') || 'Document Editor'}
+                        </a>
+                    ` : ''}
                     <a class="sidebar-nav-link ${path === 'reports' ? 'active' : ''}" href="javascript:void(0)" onclick="window.navigateFromSidebar('#/reports')">
                         <i class="fa-solid fa-file-csv me-2 text-primary"></i> ${t('reportGeneration')}
                     </a>
                     <a class="sidebar-nav-link ${path === 'wallet' ? 'active' : ''}" href="javascript:void(0)" onclick="window.navigateFromSidebar('#/wallet')">
                         <i class="fa-solid fa-wallet me-2 text-primary"></i> eSign Wallet
                     </a>
-                    ${['ADMIN', 'MASTER_ADMIN', 'COMPANY_ADMIN'].includes(state.user?.role) ? `
+                    ${['MASTER_ADMIN', 'COMPANY_ADMIN'].includes(state.user?.role) ? `
                         <a class="sidebar-nav-link text-danger ${path === 'admin' ? 'active' : ''}" href="javascript:void(0)" onclick="window.navigateFromSidebar('#/admin')">
                             <i class="fa-solid fa-shield me-2"></i> ${t('admin')}
                         </a>
@@ -424,6 +431,19 @@ async function render() {
         renderReports(content);
     } else if (path === 'wallet') {
         renderWallet(content, showToast);
+    } else if (state.user?.role === 'MASTER_ADMIN' && (path === 'templates' || path === 'editor' || path.startsWith('editor/') || path === 'documents' || path.startsWith('documents/') || path === 'upload' || path === 'send')) {
+        content.innerHTML = `
+            <div class="container py-5 text-center" style="max-width: 540px;">
+                <div class="card border-0 shadow-sm p-4 p-md-5 bg-card rounded-4">
+                    <i class="fa-solid fa-user-shield text-primary fs-1 mb-3"></i>
+                    <h4 class="fw-bold mb-2">Master Admin Governance Mode</h4>
+                    <p class="text-muted small mb-4">
+                        Document Vault, Templates, and Document Editor are removed from Master Admin navigation. Use Dashboard, Wallet, Reports, or User Administration.
+                    </p>
+                    <a href="#/dashboard" class="btn btn-pill btn-pill-primary px-4">Go to Master Admin Dashboard</a>
+                </div>
+            </div>
+        `;
     } else if (path === 'templates') {
         renderTemplates(content);
     } else if (path === 'editor') {
@@ -610,7 +630,7 @@ function renderLanding(container) {
                             <div class="small fw-bold text-uppercase opacity-75 mb-1" style="letter-spacing:0.8px;">FOR ENTERPRISE</div>
                             <h4 class="fw-bold mb-2">Digital Signing at Enterprise Scale</h4>
                             <p class="small opacity-85 mb-0" style="line-height:1.55;">
-                                Multi-tier admin governance (Master, Company, Customer &amp; Client roles), SHA-256 immutable seals, and strict sender signature policies.
+                                Two-tier admin governance (Master Admin &amp; Company Admin), SHA-256 immutable seals, and strict sender signature policies.
                             </p>
                         </div>
                     </div>
@@ -751,9 +771,9 @@ function renderLanding(container) {
                                     <span class="badge bg-primary text-white rounded-pill small">Full Suite</span>
                                 </div>
                                 <h3 class="fw-bold mb-1" id="enterprisePriceText">₹799 <span class="fs-6 fw-normal text-muted">/ month</span></h3>
-                                <p class="text-muted small mb-3">For organizations managing 4-tier admin roles, Aadhaar e-Sign, and compliance reporting.</p>
+                                <p class="text-muted small mb-3">For organizations managing Master &amp; Company Admin governance, Aadhaar e-Sign, and compliance reporting.</p>
                                 <div class="se-plan-features-box">
-                                    <div class="small mb-2"><i class="fa-solid fa-circle-check text-primary me-2"></i> Master, Company, Customer &amp; Client Roles</div>
+                                    <div class="small mb-2"><i class="fa-solid fa-circle-check text-primary me-2"></i> Master Admin &amp; Company Admin Governance</div>
                                     <div class="small mb-2"><i class="fa-solid fa-circle-check text-primary me-2"></i> Sender Signature Mode Controls</div>
                                     <div class="small mb-2"><i class="fa-solid fa-circle-check text-primary me-2"></i> Aadhaar e-Sign &amp; SHA-256 Completion Seals</div>
                                     <div class="small mb-0"><i class="fa-solid fa-circle-check text-primary me-2"></i> Timestamp Analytics &amp; CSV Reports</div>
@@ -856,8 +876,8 @@ function renderLanding(container) {
                     <div class="col-md-6 col-lg-3">
                         <div class="se-security-pillar-card">
                             <div class="se-cap-icon mb-3" style="width:44px; height:44px; font-size:1.15rem;"><i class="fa-solid fa-user-lock"></i></div>
-                            <h6 class="fw-bold mb-2">4-Tier Role Access</h6>
-                            <p class="text-muted small mb-0">Master Admin, Company Admin, Customer, and Client tiers strictly scope document visibility, edits, and reports.</p>
+                            <h6 class="fw-bold mb-2">Two-Tier Admin Governance</h6>
+                            <p class="text-muted small mb-0">Master Admin and Company Admin roles cleanly govern platform users, organization access, wallets, and compliance.</p>
                         </div>
                     </div>
                     <div class="col-md-6 col-lg-3">
@@ -961,9 +981,9 @@ function renderLanding(container) {
                             <div class="row g-3">
                                 <div class="col-6">
                                     <div class="se-about-stat">
-                                        <div class="h3 fw-bold text-primary mb-1">4 Tiers</div>
+                                        <div class="h3 fw-bold text-primary mb-1">2 Admin Tiers</div>
                                         <div class="small fw-semibold">RBAC Governance</div>
-                                        <div class="text-muted" style="font-size:0.75rem;">Master, Company, Customer &amp; Client</div>
+                                        <div class="text-muted" style="font-size:0.75rem;">Master Admin &amp; Company Admin</div>
                                     </div>
                                 </div>
                                 <div class="col-6">
@@ -2205,6 +2225,9 @@ function renderForgotPassword(container) {
 
 // 4. Modern Enterprise Dashboard View with Real-time Timeframe Analytics & Filtering
 async function renderDashboard(container) {
+    if (state.user?.role === 'MASTER_ADMIN') {
+        return renderMasterAdminDashboard(container);
+    }
     container.innerHTML = `<div class="p-5 text-center"><i class="fa-solid fa-spinner fa-spin fs-2 text-primary"></i><div class="mt-2 text-muted">Loading dashboard...</div></div>`;
 
     try {
@@ -4760,7 +4783,7 @@ function renderTemplates(container) {
 // 10. Modern Public Verification View (Matches Screenshot 1 - Super Admin Restricted)
 async function renderVerify(container, initialHash = '') {
     // Restrict access: Remove redundant verification from customer dashboard and restrict to super admin access only
-    const isAdmin = state.user && ['ADMIN', 'SUPER_ADMIN', 'MASTER_ADMIN'].includes(state.user.role);
+    const isAdmin = state.user && ['MASTER_ADMIN', 'COMPANY_ADMIN'].includes(state.user.role);
     if (state.user && !isAdmin && !initialHash) {
         container.innerHTML = `
             <div class="container py-5 text-center" style="max-width: 620px;">
@@ -4989,10 +5012,341 @@ async function renderVerify(container, initialHash = '') {
     };
 }
 
+async function renderMasterAdminDashboard(container) {
+    container.innerHTML = `<div class="p-5 text-center"><i class="fa-solid fa-spinner fa-spin fs-2 text-primary"></i><div class="mt-2 text-muted">Loading Master Admin dashboard...</div></div>`;
+
+    try {
+        const usersResp = await api.getAdminUsers().catch(() => []);
+        const allUsers = Array.isArray(usersResp) ? usersResp : [];
+        const userName = state.user?.fullName ? state.user.fullName.split(' ')[0] : 'Master';
+        const formattedDate = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+        const currentTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+        let activeTimeframe = 'ALL';
+        let searchQuery = '';
+        let customStart = '';
+        let customEnd = '';
+
+        const countUsersForTf = (tf) => {
+            if (tf === 'ALL') return allUsers.length;
+            const nowTs = new Date();
+            return allUsers.filter(u => {
+                const d = u.createdAt ? new Date(u.createdAt) : null;
+                if (!d || isNaN(d.getTime())) return false;
+                const ts = d.getTime();
+                if (tf === 'TODAY') return ts >= new Date(nowTs.getFullYear(), nowTs.getMonth(), nowTs.getDate()).getTime();
+                if (tf === '7DAYS') return ts >= nowTs.getTime() - (7 * 24 * 60 * 60 * 1000);
+                if (tf === '30DAYS') return ts >= nowTs.getTime() - (30 * 24 * 60 * 60 * 1000);
+                if (tf === 'THIS_MONTH') return ts >= new Date(nowTs.getFullYear(), nowTs.getMonth(), 1).getTime();
+                return true;
+            }).length;
+        };
+
+        const cntAll = countUsersForTf('ALL');
+        const cntToday = countUsersForTf('TODAY');
+        const cnt7 = countUsersForTf('7DAYS');
+        const cnt30 = countUsersForTf('30DAYS');
+        const cntMonth = countUsersForTf('THIS_MONTH');
+
+        container.innerHTML = `
+            <div class="container-fluid px-lg-4 py-4">
+                <div class="d-flex flex-wrap justify-content-between align-items-start mb-4 gap-3">
+                    <div>
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-3 py-1 fw-bold" style="font-size: 0.72rem; letter-spacing: 0.5px;">
+                                <i class="fa-solid fa-user-shield me-1"></i> MASTER ADMIN GOVERNANCE
+                            </span>
+                        </div>
+                        <h2 class="fw-bold mb-1" style="letter-spacing: -0.5px;">${t('greeting')} ${userName}</h2>
+                        <p class="text-muted small mb-0">${formattedDate} &bull; <span id="maSubSummary">Loading users...</span></p>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge bg-card text-muted border rounded-pill px-3 py-2 fw-semibold shadow-sm" style="font-size: 0.8rem;">
+                            <i class="fa-solid fa-shield-halved text-primary me-1"></i> ${t('vaultSynced')} ${currentTime}
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Timestamp Selector Toolbar (Users) -->
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 p-2 px-3 mb-4 bg-card rounded-3 border shadow-sm">
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <label for="maTimeframeSelect" class="small fw-bold text-muted text-uppercase mb-0" style="font-size: 0.72rem; letter-spacing: 0.5px;">
+                            <i class="fa-solid fa-clock-rotate-left text-primary me-1"></i> Timestamp:
+                        </label>
+                        <select id="maTimeframeSelect" class="form-select form-select-sm w-auto fw-semibold" style="min-width: 220px;">
+                            <option value="ALL" selected>${t('timeframeAll')} (${cntAll})</option>
+                            <option value="TODAY">${t('timeframeToday')} (${cntToday})</option>
+                            <option value="7DAYS">${t('timeframeLast7Days')} (${cnt7})</option>
+                            <option value="30DAYS">${t('timeframeLast30Days')} (${cnt30})</option>
+                            <option value="THIS_MONTH">${t('timeframeThisMonth')} (${cntMonth})</option>
+                            <option value="CUSTOM">${t('timeframeCustom')}...</option>
+                        </select>
+                        <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-1" id="maTimestampCounter">
+                            ${cntAll} User${cntAll === 1 ? '' : 's'}
+                        </span>
+                    </div>
+
+                    <div id="maCustomRangeBox" class="d-none d-flex align-items-center gap-2 mt-2 mt-lg-0 flex-wrap">
+                        <div class="input-group input-group-sm" style="width: auto;">
+                            <span class="input-group-text bg-subtle small"><i class="fa-regular fa-calendar me-1"></i> From</span>
+                            <input type="date" id="maStartDate" class="form-control form-control-sm">
+                        </div>
+                        <div class="input-group input-group-sm" style="width: auto;">
+                            <span class="input-group-text bg-subtle small"><i class="fa-regular fa-calendar me-1"></i> To</span>
+                            <input type="date" id="maEndDate" class="form-control form-control-sm">
+                        </div>
+                        <button type="button" id="maApplyCustomBtn" class="btn btn-sm btn-pill btn-pill-primary px-3">
+                            <i class="fa-solid fa-filter me-1"></i> Apply
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 3 Master Admin KPI Cards: Total Users, Active Users, Inactive Users -->
+                <div class="row g-3 mb-4">
+                    <div class="col-md-4">
+                        <div class="kpi-card">
+                            <div class="d-flex align-items-start justify-content-between">
+                                <div>
+                                    <div class="kpi-label">Total Users</div>
+                                    <div class="kpi-value" id="kpiTotalUsers">0</div>
+                                    <div class="small text-muted mt-1" id="kpiTotalUsersSub">0 registered users</div>
+                                </div>
+                                <div class="kpi-icon-box icon-blue">
+                                    <i class="fa-solid fa-users"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="kpi-card">
+                            <div class="d-flex align-items-start justify-content-between">
+                                <div>
+                                    <div class="kpi-label">Active Users</div>
+                                    <div class="kpi-value text-success" id="kpiActiveUsers">0</div>
+                                    <div class="small text-muted mt-1" id="kpiActiveUsersSub">0% active</div>
+                                </div>
+                                <div class="kpi-icon-box icon-green">
+                                    <i class="fa-solid fa-user-check"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="kpi-card">
+                            <div class="d-flex align-items-start justify-content-between">
+                                <div>
+                                    <div class="kpi-label">Inactive Users</div>
+                                    <div class="kpi-value text-warning" id="kpiInactiveUsers">0</div>
+                                    <div class="small text-muted mt-1" id="kpiInactiveUsersSub">Disabled accounts</div>
+                                </div>
+                                <div class="kpi-icon-box icon-orange">
+                                    <i class="fa-solid fa-user-slash"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Search Bar Only (No Pending/Completed, Reports, Document Editor, or Upload & Sign buttons) -->
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+                    <div class="position-relative flex-grow-1" style="max-width: 420px;">
+                        <i class="fa-solid fa-magnifying-glass search-icon-wrap"></i>
+                        <input type="text" id="maSearchInput" class="search-input-pill" placeholder="Search recent users by name, email, or organization...">
+                    </div>
+                    <a href="#/admin" class="btn btn-pill btn-pill-outline shadow-sm">
+                        <i class="fa-solid fa-users-gear text-primary me-1"></i> Manage Users &amp; Roles
+                    </a>
+                </div>
+
+                <!-- Recent Users Box -->
+                <div class="table-card mb-4">
+                    <div class="p-3 px-4 border-bottom d-flex justify-content-between align-items-center bg-card">
+                        <h6 class="fw-bold mb-0"><i class="fa-solid fa-users text-primary me-2"></i>Recent Users</h6>
+                        <span class="small text-muted" id="maCountBadge">0 users</span>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table-custom">
+                            <thead>
+                                <tr>
+                                    <th>User</th>
+                                    <th>Organization &amp; Role</th>
+                                    <th>Status</th>
+                                    <th>Joined</th>
+                                    <th class="text-end">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="maTableBody"></tbody>
+                        </table>
+                    </div>
+                    <div class="p-3 bg-card border-top d-flex flex-wrap justify-content-between align-items-center text-muted small">
+                        <div id="maCountText">Showing 0 users</div>
+                        <a href="#/admin" class="text-primary fw-semibold text-decoration-none">
+                            Open Full User Administration <i class="fa-solid fa-arrow-right ms-1"></i>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        const matchesTf = (u) => {
+            if (activeTimeframe === 'ALL') return true;
+            const d = u.createdAt ? new Date(u.createdAt) : null;
+            if (!d || isNaN(d.getTime())) return true;
+            const now = new Date();
+            const ts = d.getTime();
+            if (activeTimeframe === 'TODAY') return ts >= new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+            if (activeTimeframe === '7DAYS') return ts >= now.getTime() - (7 * 24 * 60 * 60 * 1000);
+            if (activeTimeframe === '30DAYS') return ts >= now.getTime() - (30 * 24 * 60 * 60 * 1000);
+            if (activeTimeframe === 'THIS_MONTH') return ts >= new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+            if (activeTimeframe === 'CUSTOM') {
+                if (customStart && ts < new Date(customStart + 'T00:00:00').getTime()) return false;
+                if (customEnd && ts > new Date(customEnd + 'T23:59:59').getTime()) return false;
+                return true;
+            }
+            return true;
+        };
+
+        const roleLabel = (r) => {
+            if (r === 'MASTER_ADMIN') return 'Master Admin';
+            if (r === 'COMPANY_ADMIN') return 'Company Admin';
+            if (r === 'VIEWER') return 'Viewer';
+            return 'Signer';
+        };
+
+        const updateView = () => {
+            const tfUsers = allUsers.filter(matchesTf);
+            const total = tfUsers.length;
+            const activeCnt = tfUsers.filter(u => Boolean(u.enabled)).length;
+            const inactiveCnt = total - activeCnt;
+            const activeRate = total > 0 ? Math.round((activeCnt / total) * 100) : 0;
+
+            const elTotal = document.getElementById('kpiTotalUsers');
+            const elTotalSub = document.getElementById('kpiTotalUsersSub');
+            const elActive = document.getElementById('kpiActiveUsers');
+            const elActiveSub = document.getElementById('kpiActiveUsersSub');
+            const elInactive = document.getElementById('kpiInactiveUsers');
+            const elInactiveSub = document.getElementById('kpiInactiveUsersSub');
+            const subSummary = document.getElementById('maSubSummary');
+            const tsCounter = document.getElementById('maTimestampCounter');
+
+            if (elTotal) elTotal.textContent = total;
+            if (elTotalSub) elTotalSub.textContent = `${total} registered user${total === 1 ? '' : 's'}`;
+            if (elActive) elActive.textContent = activeCnt;
+            if (elActiveSub) elActiveSub.textContent = `${activeRate}% active accounts`;
+            if (elInactive) elInactive.textContent = inactiveCnt;
+            if (elInactiveSub) elInactiveSub.textContent = `${inactiveCnt} inactive account${inactiveCnt === 1 ? '' : 's'}`;
+            if (subSummary) subSummary.innerHTML = `<strong>${activeCnt}</strong> active &bull; <strong>${inactiveCnt}</strong> inactive user${inactiveCnt === 1 ? '' : 's'}`;
+            if (tsCounter) tsCounter.textContent = `${total} User${total === 1 ? '' : 's'}`;
+
+            let display = tfUsers;
+            if (searchQuery.trim()) {
+                const q = searchQuery.toLowerCase().trim();
+                display = display.filter(u =>
+                    (u.fullName && u.fullName.toLowerCase().includes(q)) ||
+                    (u.email && u.email.toLowerCase().includes(q)) ||
+                    (u.organization && u.organization.toLowerCase().includes(q))
+                );
+            }
+
+            const tbody = document.getElementById('maTableBody');
+            const countText = document.getElementById('maCountText');
+            const countBadge = document.getElementById('maCountBadge');
+            if (countText) countText.textContent = `Showing ${display.length} of ${total} user${total === 1 ? '' : 's'}`;
+            if (countBadge) countBadge.textContent = `${display.length} user${display.length === 1 ? '' : 's'}`;
+            if (!tbody) return;
+
+            if (display.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="5" class="text-center py-5 text-muted">
+                            <i class="fa-solid fa-users-slash fs-2 opacity-50 mb-2 d-block"></i>
+                            No users matched the selected filters.
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = display.slice(0, 15).map(u => `
+                <tr>
+                    <td>
+                        <div class="fw-bold text-main">${u.fullName || u.email}</div>
+                        <div class="small text-muted">${u.email} ${u.phone ? `&bull; ${u.phone}` : ''}</div>
+                    </td>
+                    <td>
+                        <div class="fw-semibold small text-primary">${u.organization || 'Enterprise'}</div>
+                        <span class="badge ${u.role === 'MASTER_ADMIN' ? 'bg-danger-subtle text-danger' : (u.role === 'COMPANY_ADMIN' ? 'bg-primary-subtle text-primary' : 'bg-secondary-subtle text-secondary')} rounded-pill" style="font-size:0.7rem;">
+                            ${roleLabel(u.role)}
+                        </span>
+                    </td>
+                    <td>
+                        <span class="status-pill ${u.enabled ? 'status-completed' : 'status-declined'}">
+                            <span class="status-dot"></span> ${u.enabled ? 'Active' : 'Inactive'}
+                        </span>
+                    </td>
+                    <td class="small text-muted">
+                        ${u.createdAt ? new Date(u.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}
+                    </td>
+                    <td class="text-end">
+                        <button type="button" class="btn btn-pill btn-pill-outline btn-sm px-3 ma-toggle-user-btn" data-id="${u.id}">
+                            ${u.enabled ? 'Deactivate' : 'Activate'}
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+
+            tbody.querySelectorAll('.ma-toggle-user-btn').forEach(btn => {
+                btn.onclick = async () => {
+                    try {
+                        const res = await api.toggleUserStatus(btn.dataset.id);
+                        const match = allUsers.find(x => x.id === btn.dataset.id);
+                        if (match) match.enabled = res.enabled;
+                        showToast(res.message || 'User status updated', 'success');
+                        updateView();
+                    } catch (e) {
+                        showToast(e.message, 'danger');
+                    }
+                };
+            });
+        };
+
+        const tfSelect = document.getElementById('maTimeframeSelect');
+        const customBox = document.getElementById('maCustomRangeBox');
+        if (tfSelect) {
+            tfSelect.onchange = () => {
+                activeTimeframe = tfSelect.value;
+                if (activeTimeframe === 'CUSTOM') customBox?.classList.remove('d-none');
+                else {
+                    customBox?.classList.add('d-none');
+                    updateView();
+                }
+            };
+        }
+        const applyBtn = document.getElementById('maApplyCustomBtn');
+        if (applyBtn) {
+            applyBtn.onclick = () => {
+                customStart = document.getElementById('maStartDate')?.value || '';
+                customEnd = document.getElementById('maEndDate')?.value || '';
+                updateView();
+            };
+        }
+        const searchInput = document.getElementById('maSearchInput');
+        if (searchInput) {
+            searchInput.oninput = () => {
+                searchQuery = searchInput.value;
+                updateView();
+            };
+        }
+        updateView();
+    } catch (err) {
+        container.innerHTML = `<div class="container py-4"><div class="alert alert-danger rounded-4">${err.message}</div></div>`;
+    }
+}
+
 // 11. Admin Console View
 // Admin User Management Component
 async function renderAdmin(container) {
-    if (!['ADMIN', 'MASTER_ADMIN', 'COMPANY_ADMIN'].includes(state.user?.role)) {
+    if (!['MASTER_ADMIN', 'COMPANY_ADMIN'].includes(state.user?.role)) {
         container.innerHTML = `
             <div class="container py-5 text-center" style="max-width: 540px;">
                 <div class="card border-0 shadow-sm p-4 p-md-5 bg-card text-center rounded-4">
@@ -5000,7 +5354,7 @@ async function renderAdmin(container) {
                     <h4 class="fw-bold mb-2">Administrator Access Required</h4>
                     <p class="text-muted small mb-4">
                         You are currently signed in as <strong>${state.user?.fullName || 'User'}</strong> (Role: ${state.user?.role || 'SIGNER'}).
-                        Only accounts with <strong>MASTER_ADMIN</strong>, <strong>COMPANY_ADMIN</strong>, or <strong>ADMIN</strong> roles can access user administration.
+                        Only accounts with <strong>MASTER_ADMIN</strong> or <strong>COMPANY_ADMIN</strong> roles can access user administration.
                     </p>
                     <div class="d-flex justify-content-center gap-2">
                         <button id="switchAdminBtn" class="btn btn-primary btn-sm"><i class="fa-solid fa-user-shield me-1"></i> Log in as Master Admin (masteradmin@esign.com)</button>
@@ -5034,7 +5388,7 @@ async function renderAdmin(container) {
                 <div class="d-flex justify-content-between align-items-center mb-4">
                     <div>
                         <h4 class="fw-bold mb-1"><i class="fa-solid fa-users-gear text-danger me-2"></i> User &amp; Role Administration</h4>
-                        <p class="text-muted small mb-0">Manage SaaS institution levels: Master Admin, Company Admin, Customer Admin, and Client accounts.</p>
+                        <p class="text-muted small mb-0">Manage the two primary admin tiers (Master Admin &amp; Company Admin) alongside Signer and Viewer accounts.</p>
                     </div>
                 </div>
 
@@ -5064,10 +5418,8 @@ async function renderAdmin(container) {
                                             <select class="form-select form-select-sm role-select fw-semibold" data-id="${u.id}" style="width: 170px; font-size: 0.8rem;">
                                                 <option value="MASTER_ADMIN" ${u.role === 'MASTER_ADMIN' ? 'selected' : ''}>Master Admin</option>
                                                 <option value="COMPANY_ADMIN" ${u.role === 'COMPANY_ADMIN' ? 'selected' : ''}>Company Admin</option>
-                                                <option value="CUSTOMER_ADMIN" ${u.role === 'CUSTOMER_ADMIN' ? 'selected' : ''}>Customer Admin</option>
-                                                <option value="CLIENT" ${u.role === 'CLIENT' ? 'selected' : ''}>Client</option>
-                                                <option value="ADMIN" ${u.role === 'ADMIN' ? 'selected' : ''}>Admin</option>
                                                 <option value="SIGNER" ${u.role === 'SIGNER' ? 'selected' : ''}>Signer</option>
+                                                <option value="VIEWER" ${u.role === 'VIEWER' ? 'selected' : ''}>Viewer</option>
                                             </select>
                                         </td>
                                         <td><span class="badge ${u.enabled ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary'}">${u.enabled ? 'Active' : 'Disabled'}</span></td>

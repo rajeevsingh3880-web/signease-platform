@@ -89,14 +89,13 @@ const KNOWLEDGE_BASE = [
         ]
     },
     {
-        keywords: ['role', 'rbac', 'admin', 'master', 'company', 'customer', 'client', 'tier', 'permission', 'hierarchy'],
-        title: '4-Tier Role Hierarchy & Admin Controls',
+        keywords: ['role', 'rbac', 'admin', 'master', 'company', 'permission', 'hierarchy'],
+        title: 'Two-Tier Admin & User Roles',
         answer:
-            'SignEase uses a 4-tier Role-Based Access Control (RBAC) architecture:\n' +
-            '1. **Master Admin**: Platform-wide governance, role assignment, and security settings.\n' +
-            '2. **Company Admin**: Organization-level team and template management.\n' +
-            '3. **Customer**: Business sender creating, editing, and dispatching agreements.\n' +
-            '4. **Client**: Authorized recipient/signer with scoped document access.',
+            'SignEase uses clean Role-Based Access Control (RBAC):\n' +
+            '1. **Master Admin**: Platform-wide governance, user monitoring, and role management.\n' +
+            '2. **Company Admin**: Organization-level administration, document management, and e-Sign workflows.\n' +
+            '3. **Signer / Viewer**: Standard user accounts for sending, signing, or reviewing agreements.',
         actions: [
             { label: 'Open Admin Console', route: '#/admin', auth: true }
         ]

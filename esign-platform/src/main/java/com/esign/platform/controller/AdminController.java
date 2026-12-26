@@ -21,7 +21,7 @@ import java.util.UUID;
 
 @Controller
 @RequestMapping("/admin")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('MASTER_ADMIN', 'COMPANY_ADMIN')")
 @RequiredArgsConstructor
 public class AdminController {
 

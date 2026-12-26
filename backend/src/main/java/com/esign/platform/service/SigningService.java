@@ -51,7 +51,7 @@ public class SigningService {
                 .orElseThrow(() -> new ResourceNotFoundException("Document not found"));
 
         boolean isAdmin = user != null && (
-                user.getRole() == User.Role.MASTER_ADMIN || user.getRole() == User.Role.ADMIN
+                user.getRole() == User.Role.MASTER_ADMIN
         );
         if (user == null || (!isAdmin && (document.getUploadedBy() == null || !document.getUploadedBy().getId().equals(user.getId())))) {
             throw new IllegalStateException("Access denied: you can only send documents owned by your account.");
@@ -207,7 +207,6 @@ public class SigningService {
 
         Document doc = invite.getSigningRequest().getDocument();
         boolean isAdmin = user != null && (
-            "ADMIN".equalsIgnoreCase(user.getRole().name()) ||
             "MASTER_ADMIN".equalsIgnoreCase(user.getRole().name()) ||
             "COMPANY_ADMIN".equalsIgnoreCase(user.getRole().name())
         );
@@ -748,7 +747,6 @@ public class SigningService {
 
         Document doc = invite.getSigningRequest().getDocument();
         boolean isAdmin = user != null && (
-            "ADMIN".equalsIgnoreCase(user.getRole().name()) ||
             "MASTER_ADMIN".equalsIgnoreCase(user.getRole().name()) ||
             "COMPANY_ADMIN".equalsIgnoreCase(user.getRole().name())
         );
