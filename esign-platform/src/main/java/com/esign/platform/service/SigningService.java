@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.File;
+import java.nio.file.Files;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -657,13 +658,24 @@ public class SigningService {
             File sealedDir = new File(uploadDir, "sealed");
             if (!sealedDir.exists()) sealedDir.mkdirs();
 
+            // Restore original PDF from PostgreSQL BYTEA if container disk was wiped before sealing
+            if (document.getFilePath() != null && !document.getFilePath().isBlank()) {
+                File origFile = new File(document.getFilePath());
+                if (!origFile.exists() && document.getFileContent() != null && document.getFileContent().length > 0) {
+                    if (origFile.getParentFile() != null) origFile.getParentFile().mkdirs();
+                    Files.write(origFile.toPath(), document.getFileContent());
+                }
+            }
+
             File destinationFile = new File(sealedDir, "SEALED_" + document.getId() + "_" + document.getFileName());
 
             pdfService.sealDocumentWithSignatures(document, allSigners, allSignatures, allFields, destinationFile);
 
             String finalHash = hashService.computeFileSha256(destinationFile);
+            byte[] sealedBytes = Files.readAllBytes(destinationFile.toPath());
 
             document.setSealedFilePath(destinationFile.getAbsolutePath());
+            document.setSealedContent(sealedBytes);
             document.setFinalHash(finalHash);
             document.setStatus(Document.Status.COMPLETED);
             document.setCompletedAt(LocalDateTime.now());

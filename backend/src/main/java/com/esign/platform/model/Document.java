@@ -40,6 +40,12 @@ public class Document {
     @Column(name = "sealed_file_path")
     private String sealedFilePath;
 
+    @Column(name = "file_content")
+    private byte[] fileContent;
+
+    @Column(name = "sealed_content")
+    private byte[] sealedContent;
+
     @Column(name = "file_size")
     private Long fileSize;
 

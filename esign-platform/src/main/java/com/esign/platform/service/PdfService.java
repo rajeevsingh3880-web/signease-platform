@@ -52,6 +52,10 @@ public class PdfService {
                                           File destinationFile) throws Exception {
 
         File sourcePdf = new File(doc.getFilePath());
+        if (!sourcePdf.exists() && doc.getFileContent() != null && doc.getFileContent().length > 0) {
+            if (sourcePdf.getParentFile() != null) sourcePdf.getParentFile().mkdirs();
+            java.nio.file.Files.write(sourcePdf.toPath(), doc.getFileContent());
+        }
         if (!sourcePdf.exists()) {
             throw new IllegalArgumentException("Original PDF not found at: " + doc.getFilePath());
         }

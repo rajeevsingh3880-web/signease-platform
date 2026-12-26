@@ -9,6 +9,7 @@ import com.esign.platform.repository.DocumentVersionRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
@@ -152,6 +153,7 @@ public class DocumentEditorService {
         String hash = hashService.computeFileSha256(activeDocFile);
         int pageCount = pdfService.getPageCount(activeDocFile);
         long fileSize = activeDocFile.length();
+        byte[] pdfBytes = Files.readAllBytes(activeDocFile.toPath());
 
         Document doc = Document.builder()
                 .organization(user.getOrganization())
@@ -159,6 +161,7 @@ public class DocumentEditorService {
                 .description("Created in Embedded Document Editor (" + format + ")")
                 .fileName(baseName)
                 .filePath(activeDocFile.getAbsolutePath())
+                .fileContent(pdfBytes)
                 .fileSize(fileSize)
                 .mimeType("application/pdf")
                 .pageCount(pageCount)
@@ -270,10 +273,12 @@ public class DocumentEditorService {
         String hash = hashService.computeFileSha256(versionFile);
         int pageCount = pdfService.getPageCount(versionFile);
         long fileSize = versionFile.length();
+        byte[] pdfBytes = Files.readAllBytes(activeDraftFile.toPath());
 
         doc.setTitle(cleanTitle);
         doc.setFileName(baseName);
         doc.setFilePath(activeDraftFile.getAbsolutePath());
+        doc.setFileContent(pdfBytes);
         doc.setFileSize(fileSize);
         doc.setPageCount(pageCount);
         doc.setOriginalHash(hash);
@@ -387,12 +392,14 @@ public class DocumentEditorService {
         }
 
         String hash = hashService.computeFileSha256(newDocFile);
+        byte[] pdfBytes = Files.readAllBytes(newDocFile.toPath());
         Document clone = Document.builder()
                 .organization(user.getOrganization())
                 .title(newTitle)
                 .description("Cloned revision from " + source.getTitle())
                 .fileName(baseName)
                 .filePath(newDocFile.getAbsolutePath())
+                .fileContent(pdfBytes)
                 .fileSize(newDocFile.length())
                 .mimeType("application/pdf")
                 .pageCount(pdfService.getPageCount(newDocFile))
@@ -462,6 +469,9 @@ public class DocumentEditorService {
 
         File file = new File(doc.getFilePath());
         if (!file.exists()) {
+            if (doc.getFileContent() != null && doc.getFileContent().length > 0) {
+                return new ByteArrayResource(doc.getFileContent());
+            }
             throw new ResourceNotFoundException("Document file not found on storage");
         }
         return new FileSystemResource(file);
