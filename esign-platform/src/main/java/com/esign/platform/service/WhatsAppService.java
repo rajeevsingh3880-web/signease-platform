@@ -43,6 +43,12 @@ public class WhatsAppService {
     @Value("${app.whatsapp.template-invite:}")
     private String templateInvite;
 
+    @Value("${app.whatsapp.template-invite-params:user,document,link}")
+    private String templateInviteParams;
+
+    @Value("${app.whatsapp.invite-message-format:Hello {{user}},\\nYou received a document {{document}} from {{sender}} for your signature.\\nOpen the below link: {{link}}\\n\\nThanks\uD83D\uDC4D}")
+    private String inviteMessageFormat;
+
     @Value("${app.whatsapp.template-otp:}")
     private String templateOtp;
 
@@ -326,8 +332,9 @@ public class WhatsAppService {
     }
 
     /**
-     * Send Signing Invitation via WhatsApp (Meta Template if configured, else text).
-     * Template parameters expected: {{1}} = Signer Name, {{2}} = Document Title, {{3}} = Signing Link
+     * Send Signing Invitation via WhatsApp (Meta Template if configured, else configurable text).
+     * Dynamic tokens supported: {{user}}, {{document}}, {{sender}}, {{link}}.
+     * Parameter order for Meta Template comes from app.whatsapp.template-invite-params (WHATSAPP_INVITE_TEMPLATE_PARAMS).
      */
     public Map<String, Object> sendSigningInviteWhatsApp(SignerInvite invite, String documentTitle, String appBaseUrl) {
         String phone = invite.getPhone();
@@ -335,33 +342,28 @@ public class WhatsAppService {
         String rootUrl = (appBaseUrl != null && !appBaseUrl.isBlank()) ? appBaseUrl : baseUrl;
         String signingUrl = rootUrl + "/#/sign/" + invite.getSigningToken();
 
-        String message = "📄 *SignEase Electronic Signature Request*\n\n" +
-                "Hello *" + invite.getSignerName() + "*,\n\n" +
-                "You have been requested to review and electronically sign:\n" +
-                "📑 *" + documentTitle + "*\n\n" +
-                "✍️ *Click here to sign directly on your phone:*\n" +
-                signingUrl + "\n\n" +
-                "⏱️ *Expires in 7 days*\n" +
-                "🔒 *Legally Valid & Tamper-Evident* under Section 10A of the Information Technology Act (IT Act 2000).\n\n" +
-                "— SignEase Secure Document Platform";
+        String signerName = (invite.getSignerName() != null && !invite.getSignerName().isBlank())
+                ? invite.getSignerName().trim() : "User";
+        String docName = (documentTitle != null && !documentTitle.isBlank())
+                ? documentTitle.trim() : "Document";
+        String senderLabel = resolveSenderDisplay(invite);
+
+        String message = formatInviteMessage(signerName, docName, senderLabel, signingUrl);
+        List<String> templateParams = resolveInviteTemplateParams(signerName, docName, senderLabel, signingUrl);
 
         String waUrl = generateWhatsAppUrl(cleanPhone, message);
 
         log.info("==================================================");
         log.info(">>> WHATSAPP SIGNING INVITATION DISPATCH:");
-        log.info(">>> Recipient: {} ({})", invite.getSignerName(), cleanPhone);
-        log.info(">>> Document: {}", documentTitle);
+        log.info(">>> Recipient: {} ({})", signerName, cleanPhone);
+        log.info(">>> Document: {} | Sender: {}", docName, senderLabel);
         log.info(">>> Signing Link: {}", signingUrl);
         log.info("==================================================");
 
         DispatchResult res = dispatchWithOptionalTemplate(
                 cleanPhone,
                 templateInvite,
-                List.of(
-                        invite.getSignerName() != null ? invite.getSignerName() : "Signer",
-                        documentTitle != null ? documentTitle : "Document",
-                        signingUrl
-                ),
+                templateParams,
                 false,
                 message
         );
@@ -381,6 +383,60 @@ public class WhatsAppService {
                 ? "WhatsApp signing invitation sent directly via Meta Cloud API!"
                 : "WhatsApp invitation generated (Meta API did not confirm delivery: " + (res.error() != null ? res.error() : "check template/credentials") + ").");
         return result;
+    }
+
+    private String resolveSenderDisplay(SignerInvite invite) {
+        if (invite != null && invite.getSigningRequest() != null) {
+            var sender = invite.getSigningRequest().getRequestedBy();
+            if (sender != null) {
+                String fullName = sender.getFullName() != null ? sender.getFullName().trim() : "";
+                String orgName = sender.getOrganization() != null && sender.getOrganization().getName() != null
+                        ? sender.getOrganization().getName().trim() : "";
+                if (!fullName.isEmpty() && !orgName.isEmpty() && !orgName.equalsIgnoreCase(fullName)) {
+                    return fullName + " (" + orgName + ")";
+                }
+                if (!fullName.isEmpty()) return fullName;
+                if (!orgName.isEmpty()) return orgName;
+            }
+        }
+        return "SignEase";
+    }
+
+    private String formatInviteMessage(String user, String document, String sender, String link) {
+        String tpl = (inviteMessageFormat != null && !inviteMessageFormat.isBlank())
+                ? inviteMessageFormat
+                : "Hello {{user}},\nYou received a document {{document}} from {{sender}} for your signature.\nOpen the below link: {{link}}\n\nThanks👍";
+        return tpl.replace("\\n", "\n")
+                .replace("{{user}}", user)
+                .replace("{{document}}", document)
+                .replace("{{document name}}", document)
+                .replace("{{sender}}", sender)
+                .replace("{{sender name or sender company name}}", sender)
+                .replace("{{link}}", link);
+    }
+
+    private List<String> resolveInviteTemplateParams(String user, String document, String sender, String link) {
+        String order = (templateInviteParams != null && !templateInviteParams.isBlank())
+                ? templateInviteParams : "user,document,link";
+        Map<String, String> values = Map.of(
+                "user", user,
+                "document", document,
+                "sender", sender,
+                "link", link
+        );
+        List<String> params = new ArrayList<>();
+        for (String key : order.split(",")) {
+            String k = key.trim().toLowerCase();
+            if (values.containsKey(k)) {
+                params.add(values.get(k));
+            }
+        }
+        if (params.isEmpty()) {
+            params.add(user);
+            params.add(document);
+            params.add(link);
+        }
+        return params;
     }
 
     /**

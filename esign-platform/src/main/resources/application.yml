@@ -75,6 +75,8 @@ app:
     app-secret: ${WHATSAPP_APP_SECRET:}
     verify-token: ${WHATSAPP_VERIFY_TOKEN:orders24_wa_verify_2026}
     template-invite: ${WHATSAPP_TEMPLATE_INVITE:}
+    template-invite-params: ${WHATSAPP_INVITE_TEMPLATE_PARAMS:user,document,link}
+    invite-message-format: ${WHATSAPP_INVITE_MESSAGE_FORMAT:Hello {{user}},\nYou received a document {{document}} from {{sender}} for your signature.\nOpen the below link: {{link}}\n\nThanks👍}
     template-otp: ${WHATSAPP_TEMPLATE_OTP:}
     template-completed: ${WHATSAPP_TEMPLATE_COMPLETED:}
     template-lang: ${WHATSAPP_TEMPLATE_LANG:en_US}
