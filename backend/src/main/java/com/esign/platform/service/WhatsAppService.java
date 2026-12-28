@@ -46,7 +46,7 @@ public class WhatsAppService {
     @Value("${app.whatsapp.template-invite-params:user,document,link}")
     private String templateInviteParams;
 
-    @Value("${app.whatsapp.invite-message-format:Hello {{user}},\\nYou received a document {{document}} from {{sender}} for your signature.\\nOpen the below link: {{link}}\\n\\nThanks\uD83D\uDC4D}")
+    @Value("${app.whatsapp.invite-message-format:}")
     private String inviteMessageFormat;
 
     @Value("${app.whatsapp.template-otp:}")
