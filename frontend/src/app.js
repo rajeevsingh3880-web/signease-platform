@@ -1136,17 +1136,30 @@ function renderLanding(container) {
                                 <div class="d-flex align-items-center gap-3">
                                     <div class="se-cap-icon mb-0" style="width:42px; height:42px; font-size:1.05rem;"><i class="fa-solid fa-envelope-open-text"></i></div>
                                     <div>
-                                        <div class="fw-bold small">Enterprise Sales &amp; Onboarding</div>
-                                        <div class="text-muted small">signease.support@platform.local</div>
+                                        <div class="fw-bold small">Official Email</div>
+                                        <a href="mailto:info@aadviktechie.in" class="text-primary small text-decoration-none fw-semibold">info@aadviktechie.in</a>
                                     </div>
                                 </div>
                             </div>
                             <div class="p-3 rounded-4 border bg-card">
                                 <div class="d-flex align-items-center gap-3">
-                                    <div class="se-cap-icon mb-0" style="width:42px; height:42px; font-size:1.05rem;"><i class="fa-solid fa-headset"></i></div>
+                                    <div class="se-cap-icon mb-0" style="width:42px; height:42px; font-size:1.05rem; color:#16a34a; background:rgba(22,163,74,0.12);"><i class="fa-brands fa-whatsapp"></i></div>
                                     <div>
-                                        <div class="fw-bold small">24/7 Instant AI Assistance</div>
-                                        <div class="text-muted small">Click "AI Guider" anytime for immediate walkthroughs</div>
+                                        <div class="fw-bold small">Phone &amp; WhatsApp Support</div>
+                                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                                            <a href="tel:+918484956995" class="text-main small text-decoration-none fw-semibold">+91 84849 56995</a>
+                                            <span class="text-muted">&bull;</span>
+                                            <a href="https://wa.me/918484956995" target="_blank" rel="noopener" class="text-success small text-decoration-none fw-semibold">Chat on WhatsApp →</a>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="p-3 rounded-4 border bg-card">
+                                <div class="d-flex align-items-start gap-3">
+                                    <div class="se-cap-icon mb-0 flex-shrink-0" style="width:42px; height:42px; font-size:1.05rem;"><i class="fa-solid fa-location-dot"></i></div>
+                                    <div>
+                                        <div class="fw-bold small">Office Address</div>
+                                        <div class="text-muted small" style="line-height:1.45;">09, Mile, S.No. 14, Pune - Solapur Rd, Survey No 15, Hadapsar, Pune, Maharashtra 411028</div>
                                     </div>
                                 </div>
                             </div>
@@ -1177,10 +1190,14 @@ function renderLanding(container) {
                                         <input type="email" id="contactEmail" class="form-control" placeholder="name@company.com" required maxlength="120">
                                     </div>
                                     <div class="col-md-6">
+                                        <label class="form-label small fw-semibold">Phone / WhatsApp Number</label>
+                                        <input type="tel" id="contactPhone" class="form-control" placeholder="e.g., +91 98765 43210" maxlength="25">
+                                    </div>
+                                    <div class="col-md-6">
                                         <label class="form-label small fw-semibold">Organization / Company</label>
                                         <input type="text" id="contactOrg" class="form-control" placeholder="Optional" maxlength="120">
                                     </div>
-                                    <div class="col-md-6">
+                                    <div class="col-12">
                                         <label class="form-label small fw-semibold">Inquiry Topic</label>
                                         <select id="contactTopic" class="form-select">
                                             <option value="Enterprise Demo">Enterprise Demo &amp; Pricing</option>
@@ -1196,10 +1213,15 @@ function renderLanding(container) {
                                 </div>
                                 <div id="contactFormFeedback" class="alert mt-3 d-none small mb-0"></div>
                                 <div class="mt-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
-                                    <span class="text-muted small"><i class="fa-solid fa-lock text-primary me-1"></i>Protected under TLS encryption</span>
-                                    <button type="submit" id="contactSubmitBtn" class="btn btn-pill btn-pill-primary px-4">
-                                        <i class="fa-solid fa-paper-plane me-1"></i> Send Inquiry
-                                    </button>
+                                    <span class="text-muted small"><i class="fa-solid fa-paper-plane text-primary me-1"></i>Sent directly to <strong>info@aadviktechie.in</strong> &amp; <strong>+91 84849 56995</strong></span>
+                                    <div class="d-flex flex-wrap gap-2">
+                                        <button type="button" id="contactWhatsAppDirectBtn" class="btn btn-pill btn-outline-success px-3">
+                                            <i class="fa-brands fa-whatsapp me-1"></i> Send on WhatsApp
+                                        </button>
+                                        <button type="submit" id="contactSubmitBtn" class="btn btn-pill btn-pill-primary px-4">
+                                            <i class="fa-solid fa-paper-plane me-1"></i> Send Inquiry
+                                        </button>
+                                    </div>
                                 </div>
                             </form>
                         </div>
@@ -1297,6 +1319,7 @@ function renderLanding(container) {
             const payload = {
                 name: document.getElementById('contactName').value.trim(),
                 email: document.getElementById('contactEmail').value.trim(),
+                phone: document.getElementById('contactPhone')?.value.trim() || '',
                 organization: document.getElementById('contactOrg').value.trim(),
                 topic: document.getElementById('contactTopic').value,
                 message: document.getElementById('contactMessage').value.trim()
@@ -1309,9 +1332,12 @@ function renderLanding(container) {
             try {
                 const res = await api.submitContactForm(payload);
                 feedback.className = 'alert alert-success mt-3 small mb-0';
-                feedback.innerHTML = `<i class="fa-solid fa-circle-check me-2"></i>${res.message || 'Thank you! Your message has been received.'}`;
+                const waBtn = res.whatsappUrl
+                    ? `<div class="mt-2"><a href="${res.whatsappUrl}" target="_blank" rel="noopener" class="btn btn-sm btn-success rounded-pill px-3"><i class="fa-brands fa-whatsapp me-1"></i> Also Open in WhatsApp (+91 84849 56995)</a></div>`
+                    : '';
+                feedback.innerHTML = `<i class="fa-solid fa-circle-check me-2"></i>${res.message || 'Thank you! Your message has been sent to info@aadviktechie.in.'}${waBtn}`;
                 contactForm.reset();
-                showToast('Inquiry submitted successfully!');
+                showToast('Inquiry submitted to info@aadviktechie.in & WhatsApp!', 'success');
             } catch (err) {
                 feedback.className = 'alert alert-danger mt-3 small mb-0';
                 feedback.innerHTML = `<i class="fa-solid fa-triangle-exclamation me-2"></i>${err.message || 'Could not send inquiry right now. Please try again.'}`;
@@ -1320,6 +1346,25 @@ function renderLanding(container) {
                 submitBtn.innerHTML = '<i class="fa-solid fa-paper-plane me-1"></i> Send Inquiry';
             }
         };
+
+        const waDirectBtn = document.getElementById('contactWhatsAppDirectBtn');
+        if (waDirectBtn) {
+            waDirectBtn.onclick = () => {
+                const name = document.getElementById('contactName').value.trim() || 'Visitor';
+                const email = document.getElementById('contactEmail').value.trim();
+                const phone = document.getElementById('contactPhone')?.value.trim() || '';
+                const org = document.getElementById('contactOrg').value.trim();
+                const topic = document.getElementById('contactTopic').value;
+                const msg = document.getElementById('contactMessage').value.trim();
+                if (!msg) {
+                    showToast('Please enter your message before sending on WhatsApp.', 'warning');
+                    document.getElementById('contactMessage').focus();
+                    return;
+                }
+                const text = `*New SignEase Contact Inquiry*\nTopic: ${topic}\nName: ${name}${email ? `\nEmail: ${email}` : ''}${phone ? `\nPhone: ${phone}` : ''}${org ? `\nCompany: ${org}` : ''}\n\nMessage:\n${msg}`;
+                window.open(`https://api.whatsapp.com/send?phone=918484956995&text=${encodeURIComponent(text)}`, '_blank');
+            };
+        }
     }
 }
 

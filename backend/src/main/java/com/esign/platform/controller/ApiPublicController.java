@@ -1,6 +1,7 @@
 package com.esign.platform.controller;
 
 import com.esign.platform.service.EmailService;
+import com.esign.platform.service.WhatsAppService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -26,10 +27,14 @@ import java.util.Map;
 public class ApiPublicController {
 
     private final EmailService emailService;
+    private final WhatsAppService whatsAppService;
     private final ObjectMapper objectMapper;
 
-    @Value("${spring.mail.username:rajeevsingh3880@gmail.com}")
+    @Value("${app.support-email:info@aadviktechie.in}")
     private String supportInbox;
+
+    @Value("${app.support-phone:918484956995}")
+    private String supportPhone;
 
     @Value("${GEMINI_API_KEY:}")
     private String geminiApiKey;
@@ -41,6 +46,7 @@ public class ApiPublicController {
     public ResponseEntity<?> submitContactForm(@RequestBody Map<String, String> body) {
         String name = body.getOrDefault("name", "").trim();
         String email = body.getOrDefault("email", "").trim();
+        String phone = body.getOrDefault("phone", "").trim();
         String org = body.getOrDefault("organization", "").trim();
         String topic = body.getOrDefault("topic", "General Inquiry").trim();
         String message = body.getOrDefault("message", "").trim();
@@ -53,6 +59,7 @@ public class ApiPublicController {
         String plain = "New Contact Form Submission on SignEase:\n\n"
                 + "Name: " + name + "\n"
                 + "Email: " + email + "\n"
+                + "Phone: " + (phone.isBlank() ? "N/A" : phone) + "\n"
                 + "Organization: " + (org.isBlank() ? "N/A" : org) + "\n"
                 + "Topic: " + topic + "\n\n"
                 + "Message:\n" + message;
@@ -61,19 +68,44 @@ public class ApiPublicController {
                 + "<h3 style='color:#0d6efd;margin-top:0;'>New SignEase Inquiry (" + escapeHtml(topic) + ")</h3>"
                 + "<p><strong>Name:</strong> " + escapeHtml(name) + "<br>"
                 + "<strong>Email:</strong> " + escapeHtml(email) + "<br>"
+                + "<strong>Phone:</strong> " + escapeHtml(phone.isBlank() ? "N/A" : phone) + "<br>"
                 + "<strong>Organization:</strong> " + escapeHtml(org.isBlank() ? "N/A" : org) + "</p>"
                 + "<div style='background:#f8fafc;padding:12px;border-left:4px solid #0d6efd;white-space:pre-wrap;'>" + escapeHtml(message) + "</div>"
                 + "</div>";
 
+        boolean emailSent = false;
         try {
-            emailService.dispatchEmail(supportInbox, subject, plain, html);
+            emailSent = emailService.dispatchEmail(supportInbox, subject, plain, html);
         } catch (Exception e) {
             log.warn("Contact email dispatch warning: {}", e.getMessage());
         }
 
+        String waText = "📩 *New SignEase Contact Inquiry*\n\n"
+                + "*Topic:* " + topic + "\n"
+                + "*Name:* " + name + "\n"
+                + "*Email:* " + email + "\n"
+                + (!phone.isBlank() ? "*Phone:* " + phone + "\n" : "")
+                + (!org.isBlank() ? "*Company:* " + org + "\n" : "")
+                + "\n*Message:*\n" + message;
+
+        boolean waSent = false;
+        try {
+            if (supportPhone != null && !supportPhone.isBlank()) {
+                waSent = whatsAppService.dispatchViaApi(whatsAppService.normalizePhoneNumber(supportPhone), waText);
+            }
+        } catch (Exception e) {
+            log.warn("Contact WhatsApp dispatch warning: {}", e.getMessage());
+        }
+
+        String waUrl = whatsAppService.generateWhatsAppUrl(supportPhone, waText);
+
         return ResponseEntity.ok(Map.of(
                 "success", true,
-                "message", "Thank you, " + name + "! Your message has been sent to our SignEase team."
+                "emailSent", emailSent,
+                "whatsappSent", waSent,
+                "whatsappUrl", waUrl,
+                "supportEmail", supportInbox,
+                "message", "Thank you, " + name + "! Your inquiry has been forwarded to " + supportInbox + " (+91 84849 56995)."
         ));
     }
 
