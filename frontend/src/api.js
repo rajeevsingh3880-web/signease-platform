@@ -453,6 +453,20 @@ export const api = {
             method: 'POST',
             body: JSON.stringify({ orgId })
         });
+    },
+
+    createRazorpayOrder(payload) {
+        return this.request('/wallet/razorpay/create-order', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+        });
+    },
+
+    verifyRazorpayPayment(payload) {
+        return this.request('/wallet/razorpay/verify', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+        });
     }
 };
 

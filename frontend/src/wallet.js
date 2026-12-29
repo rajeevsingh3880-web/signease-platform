@@ -298,23 +298,48 @@ function drawScreen(container, showToast) {
                 <input class="form-control mt-1 mb-2" id="wAmtInput" type="number" step="0.01" min="0.01" value="${(ov.packageAmountPaise / 100).toFixed(2)}">
 
                 ${!admin ? `
-                    <p class="small text-muted mb-2">Package bonus applies only to a matching Razorpay payment. New credits expire in ${ov.creditValidityDays} days.</p>
-                    <label class="d-block small text-muted mt-2">Simulated Razorpay outcome</label>
-                    <select class="form-select mt-1 mb-3" id="wRzpOutcome">
-                        <option value="Captured">Captured</option>
-                        <option value="Failed">Failed</option>
-                        <option value="Cancelled">Cancelled</option>
-                        <option value="Pending">Pending</option>
-                    </select>
-                    <button class="se-esw-btn primary mb-3" id="btnPayRazorpay">Continue with Razorpay</button>
+                    <p class="small text-muted mb-3">Package bonus applies only to a matching Razorpay payment. New credits expire in ${ov.creditValidityDays} days.</p>
+
+                    <div class="p-3 rounded-3 border mb-3" style="background: var(--bg-subtle);">
+                        <div class="fw-bold small mb-1"><i class="fa-solid fa-building-columns text-primary me-1"></i> Pay Directly to Aadvik Techie Views Private Limited</div>
+                        <p class="small text-muted mb-2">
+                            Click below to pay safely via Razorpay.me, then paste your Razorpay Payment ID / UTR below for instant approval.
+                        </p>
+                        <div class="d-flex flex-wrap gap-2">
+                            <a href="${esc(ov.razorpayPaymentLink || 'https://razorpay.me/@aadviktechieviewsprivatelimit')}" target="_blank" rel="noopener"
+                               class="se-esw-btn primary text-decoration-none d-inline-flex align-items-center" id="btnOpenRazorpayLink">
+                                <i class="fa-solid fa-arrow-up-right-from-square me-2"></i>Pay on Razorpay.me (@aadviktechieviewsprivatelimit)
+                            </a>
+                        </div>
+                    </div>
+
+                    ${ov.razorpayConfigured ? `
+                        <button class="se-esw-btn primary mb-3" id="btnPayRazorpay">
+                            <i class="fa-solid fa-bolt me-1"></i>Instant Razorpay Checkout
+                        </button>
+                    ` : `
+                        <details class="mb-3">
+                            <summary class="small text-muted fw-semibold" style="cursor:pointer;">Test Simulation Controls (until Razorpay API Keys are added)</summary>
+                            <div class="mt-2">
+                                <label class="d-block small text-muted">Simulated Razorpay outcome</label>
+                                <select class="form-select mt-1 mb-2" id="wRzpOutcome">
+                                    <option value="Captured">Captured</option>
+                                    <option value="Failed">Failed</option>
+                                    <option value="Cancelled">Cancelled</option>
+                                    <option value="Pending">Pending</option>
+                                </select>
+                                <button class="se-esw-btn" id="btnPayRazorpay">Simulate Razorpay Checkout</button>
+                            </div>
+                        </details>
+                    `}
                     <hr>
                 ` : ''}
 
-                <h3 class="fw-bold mt-2" style="font-size:16px;">${admin ? 'Manual payment entry' : 'Manual fallback'}</h3>
-                <label class="d-block small text-muted mt-2">Payment reference (UTR / NEFT / IMPS)</label>
-                <input class="form-control mt-1 mb-2" id="wManualRef" type="text" placeholder="e.g. UTR9823411">
-                <label class="d-block small text-muted mt-2">${admin ? 'Mandatory reason / proof note' : 'Proof note (optional)'}</label>
-                <input class="form-control mt-1 mb-3" id="wManualProof" type="text" placeholder="Bank transfer receipt note">
+                <h3 class="fw-bold mt-2" style="font-size:16px;">${admin ? 'Manual payment entry' : 'Submit Razorpay.me / Bank Reference'}</h3>
+                <label class="d-block small text-muted mt-2">Payment reference (Razorpay ID e.g. pay_... or UTR)</label>
+                <input class="form-control mt-1 mb-2" id="wManualRef" type="text" placeholder="e.g. pay_P9xK2L8v1M or UTR9823411">
+                <label class="d-block small text-muted mt-2">${admin ? 'Mandatory reason / proof note' : 'Proof / payer note (optional)'}</label>
+                <input class="form-control mt-1 mb-3" id="wManualProof" type="text" placeholder="Paid via razorpay.me/@aadviktechieviewsprivatelimit">
                 <button class="se-esw-btn" id="btnSubmitManual">Submit for approval</button>
             </section>
 
@@ -638,16 +663,58 @@ function bindEvents(container, showToast) {
 
     const payBtn = container.querySelector('#btnPayRazorpay');
     if (payBtn) {
-        payBtn.addEventListener('click', () => {
+        payBtn.addEventListener('click', async () => {
             const paise = toPaise(container.querySelector('#wAmtInput').value);
             if (!Number.isSafeInteger(paise) || paise <= 0) {
                 setNotice('Enter a positive INR amount (max 2 decimals).', true);
                 return drawScreen(container, showToast);
             }
-            const outcome = container.querySelector('#wRzpOutcome').value;
-            const orderRef = 'ORD-' + Date.now().toString().slice(-6);
-            refresh(() => api.razorpayRecharge({ orgId: wState.selectedOrgId, amountPaise: paise, outcome, orderRef }));
-            if (outcome === 'Captured') wState.pageIdx = 0;
+
+            if (ov.razorpayConfigured && typeof window.Razorpay === 'function') {
+                try {
+                    const order = await api.createRazorpayOrder({ orgId: wState.selectedOrgId, amountPaise: paise });
+                    const rzp = new window.Razorpay({
+                        key: order.keyId,
+                        amount: order.amountPaise,
+                        currency: order.currency || 'INR',
+                        name: 'Aadvik Techie Views Pvt. Ltd.',
+                        description: `${ov.organizationName} (${ov.orgCode}) eSign Wallet`,
+                        order_id: order.orderId,
+                        prefill: { email: ov.actorEmail },
+                        theme: { color: '#0d6efd' },
+                        handler: async (resp) => {
+                            await refresh(() => api.verifyRazorpayPayment({
+                                orgId: wState.selectedOrgId,
+                                amountPaise: order.amountPaise,
+                                razorpay_order_id: resp.razorpay_order_id,
+                                razorpay_payment_id: resp.razorpay_payment_id,
+                                razorpay_signature: resp.razorpay_signature
+                            }));
+                            wState.pageIdx = 0;
+                            drawScreen(container, showToast);
+                        },
+                        modal: {
+                            ondismiss: () => {
+                                setNotice('Razorpay checkout cancelled · No credit posted.', true);
+                                drawScreen(container, showToast);
+                            }
+                        }
+                    });
+                    rzp.on('payment.failed', (resp) => {
+                        setNotice('Payment failed: ' + (resp.error?.description || 'Transaction rejected') + ' · No credit posted.', true);
+                        drawScreen(container, showToast);
+                    });
+                    rzp.open();
+                } catch (err) {
+                    setNotice(err.message, true);
+                    drawScreen(container, showToast);
+                }
+            } else {
+                const outcome = container.querySelector('#wRzpOutcome')?.value || 'Captured';
+                const orderRef = 'ORD-' + Date.now().toString().slice(-6);
+                refresh(() => api.razorpayRecharge({ orgId: wState.selectedOrgId, amountPaise: paise, outcome, orderRef }));
+                if (outcome === 'Captured') wState.pageIdx = 0;
+            }
         });
     }
 

@@ -102,6 +102,7 @@ public class SecurityConfig {
                                 "/api/v1/public/**",
                                 "/api/v1/signing/**",
                                 "/api/v1/verify/**",
+                                "/api/v1/wallet/razorpay/webhook",
                                 "/api/v1/documents/*/download",
                                 "/documents/*/download",
                                 "/api/auth/**",

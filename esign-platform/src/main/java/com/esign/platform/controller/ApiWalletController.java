@@ -178,4 +178,39 @@ public class ApiWalletController {
             return handleErr(e);
         }
     }
+
+    @PostMapping("/razorpay/create-order")
+    public ResponseEntity<?> createRazorpayOrder(@RequestBody Map<String, Object> body) {
+        try {
+            UUID orgId = parseOrgId((String) body.get("orgId"));
+            long amountPaise = ((Number) body.get("amountPaise")).longValue();
+            return ResponseEntity.ok(walletService.createRazorpayOrder(getCurrentUser(), orgId, amountPaise));
+        } catch (Exception e) {
+            return handleErr(e);
+        }
+    }
+
+    @PostMapping("/razorpay/verify")
+    public ResponseEntity<?> verifyRazorpayPayment(@RequestBody Map<String, Object> body) {
+        try {
+            UUID orgId = parseOrgId((String) body.get("orgId"));
+            long amountPaise = ((Number) body.get("amountPaise")).longValue();
+            String orderId = (String) body.get("razorpay_order_id");
+            String paymentId = (String) body.get("razorpay_payment_id");
+            String signature = (String) body.get("razorpay_signature");
+            return ResponseEntity.ok(walletService.verifyRazorpayPayment(getCurrentUser(), orgId, amountPaise, orderId, paymentId, signature));
+        } catch (Exception e) {
+            return handleErr(e);
+        }
+    }
+
+    @PostMapping("/razorpay/webhook")
+    public ResponseEntity<?> razorpayWebhook(@RequestBody String rawBody,
+                                             @RequestHeader(value = "X-Razorpay-Signature", required = false) String signature) {
+        try {
+            return ResponseEntity.ok(walletService.handleRazorpayWebhook(rawBody, signature));
+        } catch (Exception e) {
+            return handleErr(e);
+        }
+    }
 }

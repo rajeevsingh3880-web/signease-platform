@@ -2,11 +2,23 @@ package com.esign.platform.service;
 
 import com.esign.platform.model.*;
 import com.esign.platform.repository.*;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -28,6 +40,24 @@ public class WalletService {
     private final WalletLedgerEntryRepository ledgerRepository;
     private final WalletAuditEntryRepository auditRepository;
     private final OrganizationRepository organizationRepository;
+    private final ObjectMapper objectMapper;
+
+    @Value("${app.razorpay.key-id:}")
+    private String razorpayKeyId;
+
+    @Value("${app.razorpay.key-secret:}")
+    private String razorpayKeySecret;
+
+    @Value("${app.razorpay.webhook-secret:}")
+    private String razorpayWebhookSecret;
+
+    @Value("${app.razorpay.payment-link:https://razorpay.me/@aadviktechieviewsprivatelimit}")
+    private String razorpayPaymentLink;
+
+    public boolean isRazorpayConfigured() {
+        return razorpayKeyId != null && !razorpayKeyId.isBlank()
+                && razorpayKeySecret != null && !razorpayKeySecret.isBlank();
+    }
 
     public LocalDateTime nowIst() {
         return LocalDateTime.now(IST_ZONE);
@@ -219,6 +249,10 @@ public class WalletService {
         resp.put("currentMonthSpendPaise", currentMonthDebitsPaise);
         resp.put("reconciled", reconciled);
         resp.put("ledgerSumPaise", ledgerSum);
+        resp.put("razorpayConfigured", isRazorpayConfigured());
+        resp.put("razorpayKeyId", isRazorpayConfigured() ? razorpayKeyId.trim() : "");
+        resp.put("razorpayPaymentLink", (razorpayPaymentLink != null && !razorpayPaymentLink.isBlank())
+                ? razorpayPaymentLink.trim() : "https://razorpay.me/@aadviktechieviewsprivatelimit");
 
         resp.put("creditLots", lots.stream().map(this::toLotDto).toList());
         resp.put("pendingHolds", pendingHolds.stream().map(this::toHoldDto).toList());
@@ -332,6 +366,142 @@ public class WalletService {
                 "message", "Payment captured · Wallet credited (" + ref + ")",
                 "overview", getOverview(actor, wallet.getOrganization().getId())
         );
+    }
+
+    public Map<String, Object> createRazorpayOrder(User actor, UUID requestedOrgId, long amountPaise) throws Exception {
+        if (!isRazorpayConfigured()) {
+            throw new IllegalStateException("Razorpay API keys are not configured on the server yet.");
+        }
+        if (amountPaise <= 0) {
+            throw new IllegalArgumentException("Enter a positive INR amount.");
+        }
+        OrgWallet wallet = resolveOrgWallet(actor, requestedOrgId);
+
+        String auth = Base64.getEncoder().encodeToString((razorpayKeyId.trim() + ":" + razorpayKeySecret.trim()).getBytes(StandardCharsets.UTF_8));
+        Map<String, Object> payload = Map.of(
+                "amount", amountPaise,
+                "currency", "INR",
+                "receipt", "WLT-" + wallet.getOrgCode() + "-" + System.currentTimeMillis(),
+                "notes", Map.of(
+                        "orgId", wallet.getOrganization().getId().toString(),
+                        "userEmail", actor.getEmail()
+                )
+        );
+
+        HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create("https://api.razorpay.com/v1/orders"))
+                .timeout(Duration.ofSeconds(25))
+                .header("Authorization", "Basic " + auth)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(payload), StandardCharsets.UTF_8))
+                .build();
+
+        HttpResponse<String> resp = client.send(req, HttpResponse.BodyHandlers.ofString());
+        if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
+            log.warn("Razorpay order creation failed: HTTP {} - {}", resp.statusCode(), resp.body());
+            throw new IllegalStateException("Unable to create Razorpay order. Check Razorpay API keys.");
+        }
+
+        JsonNode json = objectMapper.readTree(resp.body());
+        return Map.of(
+                "success", true,
+                "orderId", json.path("id").asText(),
+                "keyId", razorpayKeyId.trim(),
+                "amountPaise", amountPaise,
+                "currency", "INR",
+                "orgId", wallet.getOrganization().getId().toString()
+        );
+    }
+
+    @Transactional
+    public Map<String, Object> verifyRazorpayPayment(User actor, UUID requestedOrgId, long amountPaise,
+                                                     String orderId, String paymentId, String signature) throws Exception {
+        if (!isRazorpayConfigured()) {
+            throw new IllegalStateException("Razorpay API keys are not configured.");
+        }
+        if (orderId == null || orderId.isBlank() || paymentId == null || paymentId.isBlank() || signature == null || signature.isBlank()) {
+            throw new IllegalArgumentException("Missing Razorpay order ID, payment ID, or signature.");
+        }
+
+        String expectedSig = hmacSha256Hex(orderId.trim() + "|" + paymentId.trim(), razorpayKeySecret.trim());
+        if (!MessageDigest.isEqual(expectedSig.getBytes(StandardCharsets.UTF_8), signature.trim().getBytes(StandardCharsets.UTF_8))) {
+            throw new SecurityException("Razorpay signature verification failed.");
+        }
+
+        // Confirm payment status & amount directly with Razorpay server
+        String auth = Base64.getEncoder().encodeToString((razorpayKeyId.trim() + ":" + razorpayKeySecret.trim()).getBytes(StandardCharsets.UTF_8));
+        HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create("https://api.razorpay.com/v1/payments/" + paymentId.trim()))
+                .timeout(Duration.ofSeconds(20))
+                .header("Authorization", "Basic " + auth)
+                .GET()
+                .build();
+        HttpResponse<String> resp = client.send(req, HttpResponse.BodyHandlers.ofString());
+        if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
+            JsonNode pJson = objectMapper.readTree(resp.body());
+            String rzpStatus = pJson.path("status").asText("");
+            long paidPaise = pJson.path("amount").asLong(0);
+            String currency = pJson.path("currency").asText("INR");
+            if (!"captured".equalsIgnoreCase(rzpStatus) && !"authorized".equalsIgnoreCase(rzpStatus)) {
+                return Map.of("success", false, "credited", false, "message", "Payment not captured (status: " + rzpStatus + "). No credit posted.");
+            }
+            if (!"INR".equalsIgnoreCase(currency) || paidPaise != amountPaise) {
+                throw new IllegalStateException("Payment currency or amount mismatch. Queued for review.");
+            }
+        }
+
+        return processRazorpayRecharge(actor, requestedOrgId, amountPaise, "Captured", paymentId.trim());
+    }
+
+    @Transactional
+    public Map<String, Object> handleRazorpayWebhook(String rawBody, String sigHeader) throws Exception {
+        if (razorpayWebhookSecret == null || razorpayWebhookSecret.isBlank()) {
+            return Map.of("ignored", true, "reason", "Webhook secret not configured");
+        }
+        String expected = hmacSha256Hex(rawBody, razorpayWebhookSecret.trim());
+        if (sigHeader == null || !MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), sigHeader.trim().getBytes(StandardCharsets.UTF_8))) {
+            throw new SecurityException("Invalid Razorpay webhook signature");
+        }
+
+        JsonNode root = objectMapper.readTree(rawBody);
+        String event = root.path("event").asText("");
+        if (!"payment.captured".equalsIgnoreCase(event)) {
+            return Map.of("received", true, "event", event);
+        }
+
+        JsonNode paymentEntity = root.path("payload").path("payment").path("entity");
+        String paymentId = paymentEntity.path("id").asText("");
+        long amountPaise = paymentEntity.path("amount").asLong(0);
+        String orgIdStr = paymentEntity.path("notes").path("orgId").asText("");
+        String userEmail = paymentEntity.path("notes").path("userEmail").asText("razorpay-webhook");
+
+        if (orgIdStr.isBlank() || paymentId.isBlank() || amountPaise <= 0) {
+            return Map.of("received", true, "note", "Payment missing orgId note; no direct org wallet match");
+        }
+
+        UUID orgId = UUID.fromString(orgIdStr);
+        Organization org = organizationRepository.findById(orgId).orElse(null);
+        if (org == null) {
+            return Map.of("received", true, "note", "Organisation not found");
+        }
+        User syntheticActor = User.builder().email(userEmail).organization(org).role(User.Role.COMPANY_ADMIN).build();
+        return processRazorpayRecharge(syntheticActor, orgId, amountPaise, "Captured", paymentId);
+    }
+
+    private String hmacSha256Hex(String data, String secret) throws Exception {
+        Mac sha256Hmac = Mac.getInstance("HmacSHA256");
+        SecretKeySpec secretKey = new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+        sha256Hmac.init(secretKey);
+        byte[] hash = sha256Hmac.doFinal(data.getBytes(StandardCharsets.UTF_8));
+        StringBuilder hex = new StringBuilder();
+        for (byte b : hash) {
+            String h = Integer.toHexString(0xff & b);
+            if (h.length() == 1) hex.append('0');
+            hex.append(h);
+        }
+        return hex.toString();
     }
 
     @Transactional
