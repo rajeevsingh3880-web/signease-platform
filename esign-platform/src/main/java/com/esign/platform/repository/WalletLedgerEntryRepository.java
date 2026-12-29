@@ -11,5 +11,6 @@ public interface WalletLedgerEntryRepository extends JpaRepository<WalletLedgerE
     List<WalletLedgerEntry> findByWalletIdOrderByCreatedAtDescReferenceIdDesc(UUID walletId);
     Optional<WalletLedgerEntry> findByWalletIdAndReferenceId(UUID walletId, String referenceId);
     Optional<WalletLedgerEntry> findByWalletIdAndIdempotencyKey(UUID walletId, String idempotencyKey);
+    Optional<WalletLedgerEntry> findFirstByIdempotencyKey(String idempotencyKey);
     void deleteByWalletId(UUID walletId);
 }

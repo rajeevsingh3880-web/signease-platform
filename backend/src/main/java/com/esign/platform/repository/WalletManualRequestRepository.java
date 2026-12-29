@@ -10,5 +10,6 @@ import java.util.UUID;
 public interface WalletManualRequestRepository extends JpaRepository<WalletManualRequest, UUID> {
     List<WalletManualRequest> findByWalletIdOrderByCreatedAtDesc(UUID walletId);
     Optional<WalletManualRequest> findByWalletIdAndPaymentRefIgnoreCase(UUID walletId, String paymentRef);
+    Optional<WalletManualRequest> findFirstByPaymentRefIgnoreCase(String paymentRef);
     void deleteByWalletId(UUID walletId);
 }

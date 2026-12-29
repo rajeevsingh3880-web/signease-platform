@@ -40,6 +40,7 @@ public class WalletService {
     private final WalletLedgerEntryRepository ledgerRepository;
     private final WalletAuditEntryRepository auditRepository;
     private final OrganizationRepository organizationRepository;
+    private final UserRepository userRepository;
     private final ObjectMapper objectMapper;
 
     @Value("${app.razorpay.key-id:}")
@@ -283,16 +284,17 @@ public class WalletService {
                 ? "RZP-" + orderRef.trim()
                 : "RZP-" + UUID.randomUUID().toString().substring(0, 10);
 
-        Optional<WalletLedgerEntry> dup = ledgerRepository.findByWalletIdAndIdempotencyKey(wallet.getId(), idemp);
-        if (dup.isPresent()) {
-            // FRD T03: Same payment confirmed twice posts once & returns original receipt
-            return Map.of(
-                    "success", true,
-                    "credited", false,
-                    "message", "Payment already verified under receipt " + dup.get().getReferenceId() + " (idempotent).",
-                    "receiptRef", dup.get().getReferenceId(),
-                    "overview", getOverview(actor, wallet.getOrganization().getId())
-            );
+        if (orderRef != null && !orderRef.isBlank()) {
+            Optional<WalletLedgerEntry> globalDup = ledgerRepository.findFirstByIdempotencyKey(idemp);
+            if (globalDup.isPresent()) {
+                return Map.of(
+                        "success", true,
+                        "credited", false,
+                        "message", "Payment already verified under receipt " + globalDup.get().getReferenceId() + " (idempotent).",
+                        "receiptRef", globalDup.get().getReferenceId(),
+                        "overview", getOverview(actor, wallet.getOrganization().getId())
+                );
+            }
         }
 
         LocalDateTime now = nowIst();
@@ -414,6 +416,22 @@ public class WalletService {
         );
     }
 
+    private JsonNode fetchRazorpayPayment(String paymentId) throws Exception {
+        String auth = Base64.getEncoder().encodeToString((razorpayKeyId.trim() + ":" + razorpayKeySecret.trim()).getBytes(StandardCharsets.UTF_8));
+        HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create("https://api.razorpay.com/v1/payments/" + paymentId.trim()))
+                .timeout(Duration.ofSeconds(20))
+                .header("Authorization", "Basic " + auth)
+                .GET()
+                .build();
+        HttpResponse<String> resp = client.send(req, HttpResponse.BodyHandlers.ofString());
+        if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
+            throw new IllegalArgumentException("Razorpay could not verify payment ID " + paymentId + " (HTTP " + resp.statusCode() + ").");
+        }
+        return objectMapper.readTree(resp.body());
+    }
+
     @Transactional
     public Map<String, Object> verifyRazorpayPayment(User actor, UUID requestedOrgId, long amountPaise,
                                                      String orderId, String paymentId, String signature) throws Exception {
@@ -429,27 +447,15 @@ public class WalletService {
             throw new SecurityException("Razorpay signature verification failed.");
         }
 
-        // Confirm payment status & amount directly with Razorpay server
-        String auth = Base64.getEncoder().encodeToString((razorpayKeyId.trim() + ":" + razorpayKeySecret.trim()).getBytes(StandardCharsets.UTF_8));
-        HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
-        HttpRequest req = HttpRequest.newBuilder()
-                .uri(URI.create("https://api.razorpay.com/v1/payments/" + paymentId.trim()))
-                .timeout(Duration.ofSeconds(20))
-                .header("Authorization", "Basic " + auth)
-                .GET()
-                .build();
-        HttpResponse<String> resp = client.send(req, HttpResponse.BodyHandlers.ofString());
-        if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
-            JsonNode pJson = objectMapper.readTree(resp.body());
-            String rzpStatus = pJson.path("status").asText("");
-            long paidPaise = pJson.path("amount").asLong(0);
-            String currency = pJson.path("currency").asText("INR");
-            if (!"captured".equalsIgnoreCase(rzpStatus) && !"authorized".equalsIgnoreCase(rzpStatus)) {
-                return Map.of("success", false, "credited", false, "message", "Payment not captured (status: " + rzpStatus + "). No credit posted.");
-            }
-            if (!"INR".equalsIgnoreCase(currency) || paidPaise != amountPaise) {
-                throw new IllegalStateException("Payment currency or amount mismatch. Queued for review.");
-            }
+        JsonNode pJson = fetchRazorpayPayment(paymentId.trim());
+        String rzpStatus = pJson.path("status").asText("");
+        long paidPaise = pJson.path("amount").asLong(0);
+        String currency = pJson.path("currency").asText("INR");
+        if (!"captured".equalsIgnoreCase(rzpStatus) && !"authorized".equalsIgnoreCase(rzpStatus)) {
+            return Map.of("success", false, "credited", false, "message", "Payment not captured (status: " + rzpStatus + "). No credit posted.");
+        }
+        if (!"INR".equalsIgnoreCase(currency) || paidPaise != amountPaise) {
+            throw new IllegalStateException("Payment currency or amount mismatch. Queued for review.");
         }
 
         return processRazorpayRecharge(actor, requestedOrgId, amountPaise, "Captured", paymentId.trim());
@@ -467,7 +473,7 @@ public class WalletService {
 
         JsonNode root = objectMapper.readTree(rawBody);
         String event = root.path("event").asText("");
-        if (!"payment.captured".equalsIgnoreCase(event)) {
+        if (!"payment.captured".equalsIgnoreCase(event) && !"order.paid".equalsIgnoreCase(event)) {
             return Map.of("received", true, "event", event);
         }
 
@@ -475,19 +481,57 @@ public class WalletService {
         String paymentId = paymentEntity.path("id").asText("");
         long amountPaise = paymentEntity.path("amount").asLong(0);
         String orgIdStr = paymentEntity.path("notes").path("orgId").asText("");
-        String userEmail = paymentEntity.path("notes").path("userEmail").asText("razorpay-webhook");
+        String userEmail = paymentEntity.path("notes").path("userEmail").asText("");
+        String payerEmail = paymentEntity.path("email").asText("");
 
-        if (orgIdStr.isBlank() || paymentId.isBlank() || amountPaise <= 0) {
-            return Map.of("received", true, "note", "Payment missing orgId note; no direct org wallet match");
+        if (paymentId.isBlank() || amountPaise <= 0) {
+            return Map.of("received", true, "note", "Payment missing paymentId or positive amount");
         }
 
-        UUID orgId = UUID.fromString(orgIdStr);
-        Organization org = organizationRepository.findById(orgId).orElse(null);
-        if (org == null) {
-            return Map.of("received", true, "note", "Organisation not found");
+        // 1. Direct order match via notes.orgId
+        if (!orgIdStr.isBlank()) {
+            UUID orgId = UUID.fromString(orgIdStr);
+            Organization org = organizationRepository.findById(orgId).orElse(null);
+            if (org != null) {
+                User syntheticActor = User.builder()
+                        .email(!userEmail.isBlank() ? userEmail : "razorpay-webhook")
+                        .organization(org)
+                        .role(User.Role.COMPANY_ADMIN)
+                        .build();
+                return processRazorpayRecharge(syntheticActor, orgId, amountPaise, "Captured", paymentId);
+            }
         }
-        User syntheticActor = User.builder().email(userEmail).organization(org).role(User.Role.COMPANY_ADMIN).build();
-        return processRazorpayRecharge(syntheticActor, orgId, amountPaise, "Captured", paymentId);
+
+        // 2. Razorpay.me / fallback match via submitted Payment ID
+        Optional<WalletManualRequest> pendingReq = manualRequestRepository.findFirstByPaymentRefIgnoreCase(paymentId);
+        if (pendingReq.isPresent() && "PENDING".equalsIgnoreCase(pendingReq.get().getStatus())) {
+            WalletManualRequest req = pendingReq.get();
+            Organization org = req.getWallet().getOrganization();
+            req.setStatus("APPROVED");
+            req.setAmountPaise(amountPaise);
+            req.setDecisionReason("Verified automatically via Razorpay webhook");
+            req.setDecidedByEmail("razorpay-webhook");
+            req.setDecidedAt(nowIst());
+            manualRequestRepository.save(req);
+
+            User syntheticActor = User.builder()
+                    .email(req.getSubmittedByEmail())
+                    .organization(org)
+                    .role(User.Role.COMPANY_ADMIN)
+                    .build();
+            return processRazorpayRecharge(syntheticActor, org.getId(), amountPaise, "Captured", paymentId);
+        }
+
+        // 3. Razorpay.me match via payer email to registered SignEase user account
+        if (!payerEmail.isBlank()) {
+            Optional<User> matchedUser = userRepository.findByEmail(payerEmail.trim().toLowerCase());
+            if (matchedUser.isPresent() && matchedUser.get().getOrganization() != null) {
+                Organization org = matchedUser.get().getOrganization();
+                return processRazorpayRecharge(matchedUser.get(), org.getId(), amountPaise, "Captured", paymentId);
+            }
+        }
+
+        return Map.of("received", true, "note", "Payment captured on Razorpay.me; awaiting manual claim or matching user email");
     }
 
     private String hmacSha256Hex(String data, String secret) throws Exception {
@@ -515,8 +559,45 @@ public class WalletService {
         if (cleanRef.isEmpty()) {
             throw new IllegalArgumentException("Payment reference is required.");
         }
-        if (manualRequestRepository.findByWalletIdAndPaymentRefIgnoreCase(wallet.getId(), cleanRef).isPresent()) {
-            throw new IllegalArgumentException("Duplicate payment reference (" + cleanRef + "). Already submitted.");
+        if (manualRequestRepository.findFirstByPaymentRefIgnoreCase(cleanRef).isPresent()
+                || ledgerRepository.findFirstByIdempotencyKey("RZP-" + cleanRef).isPresent()) {
+            throw new IllegalArgumentException("Duplicate payment reference (" + cleanRef + "). Already submitted or credited.");
+        }
+
+        // If Razorpay API keys are configured and payer entered a Razorpay Payment ID (pay_...),
+        // verify it live against Razorpay and credit exact captured INR immediately.
+        if (isRazorpayConfigured() && cleanRef.startsWith("pay_")) {
+            try {
+                JsonNode pJson = fetchRazorpayPayment(cleanRef);
+                String rzpStatus = pJson.path("status").asText("");
+                long paidPaise = pJson.path("amount").asLong(0);
+                String currency = pJson.path("currency").asText("INR");
+                if (!"INR".equalsIgnoreCase(currency) || paidPaise <= 0) {
+                    throw new IllegalArgumentException("Razorpay payment currency/amount invalid.");
+                }
+                if (!"captured".equalsIgnoreCase(rzpStatus) && !"authorized".equalsIgnoreCase(rzpStatus)) {
+                    throw new IllegalArgumentException("Razorpay payment status is '" + rzpStatus + "' (not captured yet).");
+                }
+                manualRequestRepository.save(WalletManualRequest.builder()
+                        .wallet(wallet)
+                        .paymentRef(cleanRef)
+                        .amountPaise(paidPaise)
+                        .proofNote(proofNote != null && !proofNote.isBlank() ? proofNote.trim() : "Verified via Razorpay API")
+                        .submittedByEmail(actor.getEmail())
+                        .submittedByAdmin(isMasterAdminRole(actor))
+                        .status("APPROVED")
+                        .decisionReason("Auto-verified via Razorpay Payment ID")
+                        .decidedByEmail("razorpay-api")
+                        .decidedAt(nowIst())
+                        .createdAt(nowIst())
+                        .build());
+
+                return processRazorpayRecharge(actor, wallet.getOrganization().getId(), paidPaise, "Captured", cleanRef);
+            } catch (IllegalArgumentException ex) {
+                throw ex;
+            } catch (Exception ex) {
+                log.warn("Auto-verification for {} failed, falling back to manual queue: {}", cleanRef, ex.getMessage());
+            }
         }
 
         boolean adminRec = isMasterAdminRole(actor);
@@ -542,7 +623,7 @@ public class WalletService {
 
         return Map.of(
                 "success", true,
-                "message", "Submitted (" + cleanRef + ") · Awaiting Master Admin approval.",
+                "message", "Payment " + fmtPaise(amountPaise) + " (" + cleanRef + ") recorded in Payment History · Awaiting Master Admin approval.",
                 "overview", getOverview(actor, wallet.getOrganization().getId())
         );
     }
@@ -718,16 +799,174 @@ public class WalletService {
     }
 
     /**
-     * Live integration helper for SignEase SigningService (deducts on real signer signature).
+     * Charge organisation prepaid wallet when sending a document for signature.
+     * Enforces sufficient available balance before email/WhatsApp dispatch and settles usage once per signer.
+     */
+    @Transactional
+    public Map<String, Object> chargeDocumentSend(Organization org, User senderActor, String documentId,
+                                                String documentTitle, List<SignerInvite> invites) {
+        if (invites == null || invites.isEmpty()) {
+            return Map.of("charged", false, "totalChargedPaise", 0L);
+        }
+        User actor = senderActor != null
+                ? senderActor
+                : User.builder().email("sender@signease").organization(org).role(User.Role.SIGNER).build();
+        UUID orgId = org != null ? org.getId() : null;
+        OrgWallet wallet = lockWallet(resolveOrgWallet(actor, orgId).getId());
+        runExpirySweepInternal(wallet);
+
+        List<SignerInvite> toCharge = new ArrayList<>();
+        List<String> methods = new ArrayList<>();
+        List<String> attemptKeys = new ArrayList<>();
+        List<long[]> quotes = new ArrayList<>();
+        long totalNeeded = 0L;
+
+        for (SignerInvite inv : invites) {
+            String signerEmail = inv.getSignerEmail() != null ? inv.getSignerEmail().trim().toLowerCase() : "signer";
+            boolean isAadhaar = "AADHAAR_ESIGN".equalsIgnoreCase(inv.getAllowedSignatureType())
+                    || "AADHAAR_ESIGN".equalsIgnoreCase(inv.getVerificationMethod());
+            String method = isAadhaar ? "AADHAAR" : "SIMPLE";
+            String attemptKey = "SEND-" + documentId + "-" + signerEmail + "-" + method;
+            if (holdRepository.findByWalletIdAndAttemptKey(wallet.getId(), attemptKey).isPresent()) {
+                continue;
+            }
+            long base = isAadhaar ? wallet.getAadhaarRatePaise() : wallet.getSimpleRatePaise();
+            long tax = calculateTaxPaise(base, wallet.getTaxPercent());
+            long total = base + tax;
+            toCharge.add(inv);
+            methods.add(method);
+            attemptKeys.add(attemptKey);
+            quotes.add(new long[]{base, tax, total});
+            totalNeeded += total;
+        }
+
+        if (toCharge.isEmpty() || totalNeeded <= 0) {
+            return Map.of("charged", false, "totalChargedPaise", 0L);
+        }
+
+        long available = wallet.getAvailableBalancePaise();
+        if (available < totalNeeded) {
+            long shortfall = totalNeeded - available;
+            throw new IllegalStateException("Insufficient wallet balance · Shortfall: " + fmtPaise(shortfall)
+                    + " (Available: " + fmtPaise(available) + ", Required: " + fmtPaise(totalNeeded)
+                    + "). Please recharge your wallet before sending.");
+        }
+
+        LocalDateTime now = nowIst();
+        List<String> postedRefs = new ArrayList<>();
+        String docLabel = (documentTitle != null && !documentTitle.isBlank()) ? documentTitle : documentId;
+
+        for (int i = 0; i < toCharge.size(); i++) {
+            SignerInvite inv = toCharge.get(i);
+            String m = methods.get(i);
+            long base = quotes.get(i)[0];
+            long tax = quotes.get(i)[1];
+            long total = quotes.get(i)[2];
+
+            reserveLotsFefo(wallet, total);
+            wallet.setPendingPaise(wallet.getPendingPaise() + total);
+            WalletHold hold = holdRepository.save(WalletHold.builder()
+                    .wallet(wallet)
+                    .attemptKey(attemptKeys.get(i))
+                    .documentRef(docLabel)
+                    .signerRef(inv.getSignerEmail())
+                    .signatureMethod(m)
+                    .basePaise(base)
+                    .taxPaise(tax)
+                    .taxPercent(wallet.getTaxPercent())
+                    .totalPaise(total)
+                    .status("PENDING")
+                    .responseCode("SENT")
+                    .createdAt(now)
+                    .build());
+
+            String ref = settleHoldInternal(wallet, hold, "Document Sent", actor.getEmail());
+            postedRefs.add(ref);
+        }
+
+        boolean isLow = wallet.getAvailableBalancePaise() <= wallet.getLowBalanceThresholdPaise();
+        if (isLow && !wallet.isLowAlertTriggered()) {
+            wallet.setLowAlertTriggered(true);
+        }
+        orgWalletRepository.save(wallet);
+
+        return Map.of(
+                "charged", true,
+                "totalChargedPaise", totalNeeded,
+                "references", postedRefs
+        );
+    }
+
+    /**
+     * Live integration helper for SignEase SigningService.
+     * Avoids double-charging if the signer was already billed when the document was sent;
+     * charges only the difference if a signer sent under Simple mode completes with Aadhaar eSign.
      */
     @Transactional
     public void chargeLiveSignature(Organization org, User signerActor, String documentId, String signerEmail, boolean isAadhaar) {
-        if (org == null) return;
-        String email = signerActor != null ? signerActor.getEmail() : signerEmail;
-        String attemptKey = "LIVE-" + documentId + "-" + (signerEmail != null ? signerEmail : "signer");
+        User actor = signerActor != null
+                ? signerActor
+                : User.builder().email(signerEmail).organization(org).role(User.Role.SIGNER).build();
+        OrgWallet wallet = lockWallet(resolveOrgWallet(actor, org != null ? org.getId() : null).getId());
+        String cleanEmail = signerEmail != null ? signerEmail.trim().toLowerCase() : "signer";
+
+        Optional<WalletHold> sentAadhaar = holdRepository.findByWalletIdAndAttemptKey(wallet.getId(), "SEND-" + documentId + "-" + cleanEmail + "-AADHAAR");
+        if (sentAadhaar.isPresent()) {
+            return; // Full Aadhaar fee already deducted on send
+        }
+
+        Optional<WalletHold> sentSimple = holdRepository.findByWalletIdAndAttemptKey(wallet.getId(), "SEND-" + documentId + "-" + cleanEmail + "-SIMPLE");
+        if (sentSimple.isPresent()) {
+            if (!isAadhaar) {
+                return; // Simple fee already deducted on send
+            }
+            // Signer upgraded from Simple/ANY to Aadhaar eSign -> charge only upgrade differential
+            String upgradeKey = "UPGRADE-" + documentId + "-" + cleanEmail;
+            if (holdRepository.findByWalletIdAndAttemptKey(wallet.getId(), upgradeKey).isPresent()) {
+                return;
+            }
+            runExpirySweepInternal(wallet);
+            long alreadyPaid = sentSimple.get().getTotalPaise();
+            long aaBase = wallet.getAadhaarRatePaise();
+            long aaTax = calculateTaxPaise(aaBase, wallet.getTaxPercent());
+            long aaTotal = aaBase + aaTax;
+            long diff = aaTotal - alreadyPaid;
+            if (diff <= 0) return;
+
+            long available = wallet.getAvailableBalancePaise();
+            if (available < diff) {
+                throw new IllegalStateException("Insufficient wallet balance for Aadhaar eSign upgrade · Shortfall: "
+                        + fmtPaise(diff - available) + ".");
+            }
+            long diffBase = Math.max(0L, aaBase - sentSimple.get().getBasePaise());
+            long diffTax = Math.max(0L, diff - diffBase);
+
+            reserveLotsFefo(wallet, diff);
+            wallet.setPendingPaise(wallet.getPendingPaise() + diff);
+            WalletHold hold = holdRepository.save(WalletHold.builder()
+                    .wallet(wallet)
+                    .attemptKey(upgradeKey)
+                    .documentRef(sentSimple.get().getDocumentRef())
+                    .signerRef(cleanEmail)
+                    .signatureMethod("AADHAAR")
+                    .basePaise(diffBase)
+                    .taxPaise(diffTax)
+                    .taxPercent(wallet.getTaxPercent())
+                    .totalPaise(diff)
+                    .status("PENDING")
+                    .responseCode("AADHAAR_UPGRADE")
+                    .createdAt(nowIst())
+                    .build());
+            settleHoldInternal(wallet, hold, "Aadhaar Upgrade", actor.getEmail());
+            orgWalletRepository.save(wallet);
+            return;
+        }
+
+        // Legacy documents sent prior to send-time billing
+        String attemptKey = "LIVE-" + documentId + "-" + cleanEmail;
         executeSignatureCall(
-                signerActor != null ? signerActor : User.builder().email(email).organization(org).role(User.Role.SIGNER).build(),
-                org.getId(),
+                actor,
+                wallet.getOrganization().getId(),
                 isAadhaar ? "AADHAAR" : "SIMPLE",
                 "200",
                 documentId,

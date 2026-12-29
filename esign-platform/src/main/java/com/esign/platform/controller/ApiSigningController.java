@@ -49,31 +49,35 @@ public class ApiSigningController {
     @PostMapping("/requests")
     public ResponseEntity<?> createSigningRequest(@RequestBody CreateSigningRequestDto dto,
                                                   HttpServletRequest request) {
-        User user = authService.getCurrentUser()
-                .orElseThrow(() -> new IllegalStateException("Unauthorized. Please provide valid Bearer token."));
+        try {
+            User user = authService.getCurrentUser()
+                    .orElseThrow(() -> new IllegalStateException("Unauthorized. Please provide valid Bearer token."));
 
-        SigningRequest signingRequest = signingService.createSigningRequest(
-                dto, user, request.getRemoteAddr(), request.getHeader("User-Agent")
-        );
+            SigningRequest signingRequest = signingService.createSigningRequest(
+                    dto, user, request.getRemoteAddr(), request.getHeader("User-Agent")
+            );
 
-        List<Map<String, Object>> signersList = signingRequest.getSignerInvites().stream()
-                .map(inv -> {
-                    Map<String, Object> m = new HashMap<>();
-                    m.put("id", inv.getId());
-                    m.put("name", inv.getSignerName());
-                    m.put("email", inv.getSignerEmail());
-                    return m;
-                }).toList();
+            List<Map<String, Object>> signersList = signingRequest.getSignerInvites().stream()
+                    .map(inv -> {
+                        Map<String, Object> m = new HashMap<>();
+                        m.put("id", inv.getId());
+                        m.put("name", inv.getSignerName());
+                        m.put("email", inv.getSignerEmail());
+                        return m;
+                    }).toList();
 
-        Map<String, Object> resp = new HashMap<>();
-        resp.put("requestId", signingRequest.getId());
-        resp.put("documentId", dto.getDocumentId());
-        resp.put("status", signingRequest.getStatus());
-        resp.put("signersCount", signingRequest.getSignerInvites().size());
-        resp.put("signers", signersList);
-        resp.put("message", "Signing request created and invites dispatched successfully.");
+            Map<String, Object> resp = new HashMap<>();
+            resp.put("requestId", signingRequest.getId());
+            resp.put("documentId", dto.getDocumentId());
+            resp.put("status", signingRequest.getStatus());
+            resp.put("signersCount", signingRequest.getSignerInvites().size());
+            resp.put("signers", signersList);
+            resp.put("message", "Signing request created and invites dispatched successfully.");
 
-        return ResponseEntity.ok(resp);
+            return ResponseEntity.ok(resp);
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage(), "message", e.getMessage()));
+        }
     }
 
     @PostMapping("/invites/{id}/resend")

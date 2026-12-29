@@ -174,19 +174,21 @@ public class SigningService {
                 userAgent
         );
 
-        // 5. Dispatch Invites (Sequential sends only to first; Parallel sends to all)
+        // 5. Deduct Organisation Prepaid Wallet BEFORE dispatching invitations (prevents sending if balance is insufficient)
+        Organization senderOrg = (document.getUploadedBy() != null && document.getUploadedBy().getOrganization() != null)
+                ? document.getUploadedBy().getOrganization()
+                : (user != null ? user.getOrganization() : null);
         String docRef = document.getId().toString();
-        if (Boolean.TRUE.equals(document.getSequentialSigning())) {
-            SignerInvite firstSigner = invites.get(0);
-            firstSigner.setStatus(SignerInvite.Status.INVITED);
-            signerInviteRepository.save(firstSigner);
-            dispatchInviteNotifications(user, savedRequest, firstSigner, savedRequest.getTitle(), docRef);
-        } else {
-            for (SignerInvite inv : invites) {
-                inv.setStatus(SignerInvite.Status.INVITED);
-                signerInviteRepository.save(inv);
-                dispatchInviteNotifications(user, savedRequest, inv, savedRequest.getTitle(), docRef);
-            }
+        List<SignerInvite> invitesToDispatch = Boolean.TRUE.equals(document.getSequentialSigning())
+                ? List.of(invites.get(0))
+                : invites;
+        walletService.chargeDocumentSend(senderOrg, user, docRef, savedRequest.getTitle(), invitesToDispatch);
+
+        // 6. Dispatch Invites (Sequential sends only to first; Parallel sends to all)
+        for (SignerInvite inv : invitesToDispatch) {
+            inv.setStatus(SignerInvite.Status.INVITED);
+            signerInviteRepository.save(inv);
+            dispatchInviteNotifications(user, savedRequest, inv, savedRequest.getTitle(), docRef);
         }
 
         return savedRequest;
@@ -517,9 +519,9 @@ public class SigningService {
             }
         }
 
-        // Charge Organisation Prepaid Wallet per FRD Section 01 & 05 (Aadhaar eSign vs Simple signature, incl. tax)
+        // Ensure wallet billing is reconciled (skips if already billed at send time; charges differential if upgraded to Aadhaar)
         Organization org = document.getUploadedBy() != null ? document.getUploadedBy().getOrganization() : null;
-        if (org != null) {
+        if (org != null || document.getUploadedBy() != null) {
             walletService.chargeLiveSignature(
                     org,
                     document.getUploadedBy(),
@@ -587,6 +589,7 @@ public class SigningService {
                     .findFirstBySigningRequestAndStatusOrderBySignOrderAsc(signingRequest, SignerInvite.Status.PENDING);
             if (nextSigner.isPresent()) {
                 SignerInvite next = nextSigner.get();
+                walletService.chargeDocumentSend(org, document.getUploadedBy(), document.getId().toString(), signingRequest.getTitle(), List.of(next));
                 next.setStatus(SignerInvite.Status.INVITED);
                 signerInviteRepository.save(next);
                 dispatchInviteNotifications(document.getUploadedBy(), signingRequest, next, signingRequest.getTitle(), document.getId().toString());

@@ -200,6 +200,15 @@ function drawScreen(container, showToast) {
         bodyHtml += `<div class="alert alert-warning rounded-3 py-2 px-3 small mb-3"><strong>Low balance</strong> · Available funds are at or below your threshold (${money(ov.lowBalanceThresholdPaise)}). Recharge before the next signature.</div>`;
     }
 
+    if (pendingReqCount > 0 && !admin && (ov.canSwitchRole || ov.isMasterAdmin)) {
+        bodyHtml += `
+            <div class="alert alert-info rounded-3 py-2 px-3 small mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <span><strong>${pendingReqCount} payment claim(s) awaiting approval</strong> · Approve to credit wallet balance &amp; ledger.</span>
+                <button class="se-esw-btn primary" data-open-admin-requests="1">Review &amp; Approve</button>
+            </div>
+        `;
+    }
+
     // PAGE 0: OVERVIEW
     if (p === 0) {
         bodyHtml += `
@@ -281,6 +290,29 @@ function drawScreen(container, showToast) {
                 </div>
                 ${renderLedgerTable(ledger.slice(0, 5), true)}
             </section>
+
+            ${reqs.length ? `
+                <section class="se-esw-card">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h2 class="fw-bold mb-0" style="font-size:18px;">Submitted Razorpay.me / Bank Payments</h2>
+                        ${!admin ? `<button class="se-esw-btn" data-nav="1">+ Record Payment</button>` : ''}
+                    </div>
+                    <table class="se-esw-table">
+                        <thead><tr><th>Reference</th><th>Submitted</th><th>Amount</th><th>Status</th><th>Note</th></tr></thead>
+                        <tbody>
+                            ${reqs.slice(0, 5).map(r => `
+                                <tr>
+                                    <td><strong>${esc(r.paymentRef)}</strong></td>
+                                    <td class="text-muted">${esc(r.createdAtFormatted)}</td>
+                                    <td>${money(r.amountPaise)}</td>
+                                    <td><span class="badge ${r.status === 'APPROVED' ? 'bg-success-subtle text-success' : r.status === 'REJECTED' ? 'bg-danger-subtle text-danger' : 'bg-warning-subtle text-dark'}">${esc(r.status)}</span></td>
+                                    <td>${esc(r.decisionReason || r.proofNote || '—')}</td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </section>
+            ` : ''}
         `;
     }
 
@@ -290,7 +322,10 @@ function drawScreen(container, showToast) {
             <section class="se-esw-card se-esw-form">
                 <h2 class="fw-bold mb-2">${admin ? 'Record a fallback payment' : 'Add funds'}</h2>
                 ${!admin ? `
-                    <div class="mb-2">
+                    <div class="d-flex flex-wrap gap-2 mb-2">
+                        <button class="se-esw-btn" data-quick-amt="1.00">₹1.00 Test</button>
+                        <button class="se-esw-btn" data-quick-amt="100.00">₹100.00</button>
+                        <button class="se-esw-btn" data-quick-amt="500.00">₹500.00</button>
                         <button class="se-esw-btn" id="btnQuickPack">${money(ov.packageAmountPaise)} + ${money(ov.packageBonusPaise)} bonus</button>
                     </div>
                 ` : ''}
@@ -303,7 +338,8 @@ function drawScreen(container, showToast) {
                     <div class="p-3 rounded-3 border mb-3" style="background: var(--bg-subtle);">
                         <div class="fw-bold small mb-1"><i class="fa-solid fa-building-columns text-primary me-1"></i> Pay Directly to Aadvik Techie Views Private Limited</div>
                         <p class="small text-muted mb-2">
-                            Click below to pay safely via Razorpay.me, then paste your Razorpay Payment ID / UTR below for instant approval.
+                            <strong>Step 1:</strong> Pay your chosen amount (e.g. ₹1) on Razorpay.me.<br>
+                            <strong>Step 2:</strong> External Razorpay.me links do not notify this site automatically — enter your Razorpay Payment ID (<code>pay_...</code>) or UPI UTR below and click submit so it appears in your payment history and credits your wallet.
                         </p>
                         <div class="d-flex flex-wrap gap-2">
                             <a href="${esc(ov.razorpayPaymentLink || 'https://razorpay.me/@aadviktechieviewsprivatelimit')}" target="_blank" rel="noopener"
@@ -335,12 +371,12 @@ function drawScreen(container, showToast) {
                     <hr>
                 ` : ''}
 
-                <h3 class="fw-bold mt-2" style="font-size:16px;">${admin ? 'Manual payment entry' : 'Submit Razorpay.me / Bank Reference'}</h3>
-                <label class="d-block small text-muted mt-2">Payment reference (Razorpay ID e.g. pay_... or UTR)</label>
+                <h3 class="fw-bold mt-2" style="font-size:16px;">${admin ? 'Manual payment entry' : 'Step 2: Record / Verify Your Razorpay.me Payment'}</h3>
+                <label class="d-block small text-muted mt-2">Payment reference (Razorpay Payment ID e.g. pay_... or UPI UTR)</label>
                 <input class="form-control mt-1 mb-2" id="wManualRef" type="text" placeholder="e.g. pay_P9xK2L8v1M or UTR9823411">
                 <label class="d-block small text-muted mt-2">${admin ? 'Mandatory reason / proof note' : 'Proof / payer note (optional)'}</label>
                 <input class="form-control mt-1 mb-3" id="wManualProof" type="text" placeholder="Paid via razorpay.me/@aadviktechieviewsprivatelimit">
-                <button class="se-esw-btn" id="btnSubmitManual">Submit for approval</button>
+                <button class="se-esw-btn primary" id="btnSubmitManual">${(!admin && ov.razorpayConfigured) ? 'Verify Payment ID &amp; Credit Wallet' : 'Record Payment &amp; Submit'}</button>
             </section>
 
             <section class="se-esw-card">
@@ -514,6 +550,26 @@ function drawScreen(container, showToast) {
                 ${renderLedgerTable(filteredRows, true)}
                 <div class="small text-muted mt-2 no-print">Tip: Click any transaction row to view its GST / receipt breakdown.</div>
             </section>
+
+            ${reqs.length ? `
+                <section class="se-esw-card">
+                    <h2 class="fw-bold mb-2">Submitted Razorpay.me / Manual Payment Claims</h2>
+                    <table class="se-esw-table">
+                        <thead><tr><th>Payment reference</th><th>Submitted by</th><th>Amount</th><th>Status</th><th>Decision / Note</th></tr></thead>
+                        <tbody>
+                            ${reqs.map(x => `
+                                <tr>
+                                    <td><strong>${esc(x.paymentRef)}</strong><div class="text-muted" style="font-size:11px;">${esc(x.createdAtFormatted)}</div></td>
+                                    <td>${esc(x.submittedByEmail)}</td>
+                                    <td>${money(x.amountPaise)}</td>
+                                    <td><span class="badge ${x.status === 'APPROVED' ? 'bg-success-subtle text-success' : x.status === 'REJECTED' ? 'bg-danger-subtle text-danger' : 'bg-warning-subtle text-dark'}">${esc(x.status)}</span></td>
+                                    <td>${esc(x.decisionReason || x.proofNote || '—')}</td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </section>
+            ` : ''}
         `;
     }
 
@@ -660,6 +716,22 @@ function bindEvents(container, showToast) {
             if (inp) inp.value = (ov.packageAmountPaise / 100).toFixed(2);
         });
     }
+
+    container.querySelectorAll('[data-quick-amt]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const inp = container.querySelector('#wAmtInput');
+            if (inp) inp.value = btn.getAttribute('data-quick-amt');
+        });
+    });
+
+    container.querySelectorAll('[data-open-admin-requests]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            wState.viewAsAdmin = true;
+            wState.pageIdx = 1;
+            setNotice('Switched to Master Admin · Manual requests');
+            drawScreen(container, showToast);
+        });
+    });
 
     const payBtn = container.querySelector('#btnPayRazorpay');
     if (payBtn) {

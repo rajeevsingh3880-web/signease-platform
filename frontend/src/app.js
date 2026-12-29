@@ -4024,13 +4024,19 @@ async function renderSend(container, docId) {
                     signers: signers
                 });
 
-                alert('✅ Agreement Dispatched Successfully!\nSigning invitations have been dispatched directly to the recipients via the selected delivery channels (Email / WhatsApp).');
-                showToast('Agreement Dispatched Successfully! Invites sent.');
+                alert('✅ Agreement Dispatched Successfully!\nSigning invitations have been dispatched directly to the recipients via the selected delivery channels (Email / WhatsApp), and the signature fee has been deducted from your wallet.');
+                showToast('Agreement Dispatched Successfully! Wallet updated.');
+                refreshHeaderWallet('headerWalletMount');
                 window.location.hash = `#/documents/${targetDocId}`;
             } catch (err) {
                 btn.disabled = false;
                 btn.innerHTML = t('sendForSignature');
                 showToast(err.message, 'danger');
+                if (err.message && err.message.toLowerCase().includes('wallet')) {
+                    if (window.confirm(err.message + '\n\nWould you like to open your Wallet to recharge now?')) {
+                        window.location.hash = '#/wallet';
+                    }
+                }
             }
         };
 
